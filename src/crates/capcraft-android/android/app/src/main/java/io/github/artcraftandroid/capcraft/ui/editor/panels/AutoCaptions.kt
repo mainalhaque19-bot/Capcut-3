@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -126,6 +127,17 @@ fun CaptionTemplatesPanel(vm: EditorViewModel) {
             return@PanelFrame
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFC8102E))
+                    .clickable { vm.panel = io.github.artcraftandroid.capcraft.ui.editor.Panel.Typography(0) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Typography Studio — 30 Themes, Fonts & Edit All", style = Type.Small.copy(color = Color.White, fontWeight = FontWeight.Bold))
+            }
             CAPTION_LOOKS.chunked(4).forEachIndexed { row, looks ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     looks.forEachIndexed { i, l ->
@@ -162,12 +174,16 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
     var model by remember { mutableIntStateOf(0) }
     var choosing by remember { mutableStateOf(false) }
     var look by remember { mutableIntStateOf(0) }
+    var typoTheme by remember { mutableStateOf<TypographyTheme?>(null) }
+    var typoBackdrop by remember { mutableStateOf(true) }
     var job by remember { mutableStateOf<Pair<String, Float>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     // set by a finished download, so generating follows on its own
     var then by remember { mutableStateOf(false) }
     val existing = remember(vm.timeline?.revision) { runCatching { vm.session?.captionCount()?.toInt() }.getOrNull() ?: 0 }
     var replace by remember { mutableStateOf(true) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val typoFonts = rememberTypographyFonts(context)
 
     LaunchedEffect(refresh) {
         models = withContext(Threads.thumbnails) {
@@ -203,9 +219,19 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
                     job = null
                     if (result != null) {
                         vm.applyView(result)
-                        dress()
+                        val chosenTypo = typoTheme
+                        if (chosenTypo != null) {
+                            val cfg = TypographyConfig.fromTheme(chosenTypo).copy(
+                                applyThemeBg = typoBackdrop,
+                                fullBackdrop = typoBackdrop,
+                            )
+                            if (typoBackdrop) ensureVerticalCanvas(vm)
+                            applyTypographyTheme(context, vm, cfg, createSampleIfEmpty = false)
+                        } else {
+                            dress()
+                        }
                         vm.panel = null
-                        vm.message = "Captions added"
+                        vm.message = if (chosenTypo != null) "Captions added with ${chosenTypo.name}" else "Captions added"
                     } else {
                         then = true
                         refresh++
@@ -255,6 +281,7 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).background(Palette.DockSelected)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp),
         ) {
             Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
@@ -300,7 +327,62 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CAPTION_LOOKS.forEachIndexed { i, l -> LookChip(l, i == look) { look = i } }
+                    CAPTION_LOOKS.forEachIndexed { i, l -> LookChip(l, typoTheme == null && i == look) { typoTheme = null; look = i } }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Card {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Glyph(LucideIcons.Sparkles, Palette.Accent, size = 18.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Typography theme", style = Type.Body.copy(fontSize = 15.sp, color = Palette.Text), modifier = Modifier.weight(1f))
+                    Text(
+                        "All 30 →",
+                        style = Type.Small.copy(color = Palette.Accent, fontWeight = FontWeight.Bold),
+                        modifier = Modifier.clickable { vm.panel = io.github.artcraftandroid.capcraft.ui.editor.Panel.Typography(0) }.padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // Quick-pick featured themes from mr-haque-style-store
+                    TYPOGRAPHY_THEMES.take(10).forEach { theme ->
+                        val on = typoTheme?.name == theme.name
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            TypographyPreviewCard(
+                                config = TypographyConfig.fromTheme(theme),
+                                line1 = theme.line1,
+                                bigWord = theme.bigWord,
+                                line3 = theme.line3,
+                                fontFamily = typoFonts[theme.fontFamily],
+                                replayKey = 0,
+                                animated = false,
+                                modifier = Modifier
+                                    .size(width = 58.dp, height = 96.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .then(if (on) Modifier.border(2.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier)
+                                    .clickable { typoTheme = if (on) null else theme },
+                            )
+                            Text(
+                                theme.name.substringBefore(" "),
+                                style = Type.Tiny.copy(color = if (on) Color.White else Palette.TextSecondary),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                if (typoTheme != null) {
+                    Row(
+                        Modifier.fillMaxWidth().height(42.dp).clickable { typoBackdrop = !typoBackdrop }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Create 9:16 theme background", style = Type.Small.copy(color = Palette.Text), modifier = Modifier.weight(1f))
+                        Switch(typoBackdrop)
+                    }
                 }
             }
             if (existing > 0) {

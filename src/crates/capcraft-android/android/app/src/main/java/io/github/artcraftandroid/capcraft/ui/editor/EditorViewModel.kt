@@ -99,6 +99,8 @@ sealed interface Panel {
     data object BatchEdit : Panel
     data object Beats : Panel
     data object Stabilize : Panel
+    /** Typography Theme Store & full caption editor (0 Themes, 1 Font & Style, 2 Edit All). */
+    data class Typography(val startTab: Int = 0) : Panel
 
     /** What a package picker applies to. */
     enum class Target { Clip, Layer }

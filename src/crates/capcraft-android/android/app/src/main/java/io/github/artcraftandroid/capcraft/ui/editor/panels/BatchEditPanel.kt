@@ -115,6 +115,23 @@ fun BatchEditPanel(vm: EditorViewModel) {
                 }
             } else {
                 BarItem(LucideIcons.SquareCheckBig, "Select") { picking = true }
+                BarItem(LucideIcons.Sparkles, "Themes") { vm.panel = io.github.artcraftandroid.capcraft.ui.editor.Panel.Typography(0) }
+                BarItem(LucideIcons.Type, "Fonts") { vm.panel = io.github.artcraftandroid.capcraft.ui.editor.Panel.Typography(1) }
+                BarItem(LucideIcons.Plus, "Add line") {
+                    val endUs = alive.mapNotNull { (id, _) -> vm.clip(id)?.let { c -> c.startUs + c.durationUs } }.maxOrNull() ?: vm.playhead
+                    val sampleStyle = vm.clipJson(clip.id)?.optJSONObject("text")?.let { JSONObject(it.toString()) } ?: JSONObject()
+                    sampleStyle.put("content", "New caption")
+                    vm.edit {
+                        val v = addText(endUs, 2_500_000L, sampleStyle.toString())
+                        val created = v.createdId
+                        if (created.isNotEmpty() && clip.id in vm.captions) {
+                            val nextIds = org.json.JSONArray(vm.captions.toList()).put(created)
+                            applyBatch(org.json.JSONArray().put(JSONObject().put("op", "setTimelineExtra").put("key", "capcraftCaptions").put("value", nextIds)).toString())
+                        } else {
+                            v
+                        }
+                    }
+                }
             }
         }
     }
@@ -174,5 +191,18 @@ private fun CaptionLine(vm: EditorViewModel, id: String, start: Long, current: B
             cursorBrush = SolidColor(Palette.Accent),
             modifier = Modifier.weight(1f).padding(vertical = 10.dp),
         )
+        if (tick == null) {
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clickable {
+                        vm.selected = id
+                        vm.panel = io.github.artcraftandroid.capcraft.ui.editor.Panel.Text(id)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(LucideIcons.Palette, Palette.TextSecondary, size = 16.dp, description = "Style")
+            }
+        }
     }
 }
