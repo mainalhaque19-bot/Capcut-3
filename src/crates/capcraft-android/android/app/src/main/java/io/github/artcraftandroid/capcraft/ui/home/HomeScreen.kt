@@ -191,6 +191,7 @@ private val SHORTCUTS = listOf(
     Shortcut("enhance", "Auto enhance", LucideIcons.WandSparkles, videoOnly = false),
     Shortcut("cover", "Cover maker", LucideIcons.ImagePlay),
     Shortcut("captions", "Auto captions", LucideIcons.Captions),
+    Shortcut("typography", "Text to Video", LucideIcons.Sparkles, videoOnly = false),
     Shortcut("removebg", "Remove background", LucideIcons.UserRoundX, videoOnly = false),
     Shortcut("speed", "Adjust speed", LucideIcons.Gauge),
     Shortcut("audiotools", "Audio tools", LucideIcons.AudioLines),
@@ -282,7 +283,7 @@ fun HomeScreen(
     var tool by remember { mutableStateOf<String?>(null) }
 
     fun startProject(uris: List<Uri>, then: String?) {
-        if (uris.isEmpty()) return
+        if (uris.isEmpty() && then != "typography") return
         scope.launch {
             runCatching {
                 withContext(Threads.commands) {
@@ -375,6 +376,7 @@ fun HomeScreen(
                                 "camera" -> shoot()
                                 "audiotools" -> audioTools = true
                                 "phototools" -> photoTools = true
+                                "typography" -> startProject(emptyList(), "typography")
                                 else -> shortcut(it.id, it.videoOnly)
                             }
                         },
@@ -1101,10 +1103,10 @@ private const val SOURCE_URL = "https://github.com/artcraft-android/capcraft-and
 private fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val version = remember { appVersion(context) }
-    Page("About CapCraft", onBack) {
+    Page("About Cutting Master", onBack) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(24.dp))
-            Text("CapCraft", style = ink(26f, FontWeight.Bold))
+            Text("Cutting Master", style = ink(26f, FontWeight.Bold))
             Spacer(Modifier.height(6.dp))
             Text("Version $version", style = ink(13f, color = Home.Muted))
             Spacer(Modifier.height(28.dp))

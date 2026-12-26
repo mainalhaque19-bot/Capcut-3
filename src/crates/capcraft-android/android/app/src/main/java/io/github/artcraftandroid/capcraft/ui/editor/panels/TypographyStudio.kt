@@ -1,8 +1,12 @@
 package io.github.artcraftandroid.capcraft.ui.editor.panels
 
+import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -138,11 +142,12 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
         }
     }
 
-    var tab by remember { mutableIntStateOf(startTab.coerceIn(0, 2)) }
+    var tab by remember { mutableIntStateOf(startTab.coerceIn(0, 3)) }
     var category by remember { mutableStateOf("All") }
     var config by remember { mutableStateOf(savedTypographyConfig(vm)) }
     var replayKey by remember { mutableIntStateOf(0) }
     var applying by remember { mutableStateOf(false) }
+    val mainFrame = remember(vm.lastFrame, vm.timeline?.revision) { vm.lastFrame }
 
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -281,13 +286,14 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                     fontFamily = allFonts[config.fontFamily],
                     replayKey = replayKey,
                     animated = true,
+                    backdropBitmap = mainFrame,
                     modifier = Modifier
                         .aspectRatio(if (isVertical) 9f / 16f else 16f / 9f)
                         .clip(RoundedCornerShape(10.dp))
                         .border(1.5.dp, Color(0x55FFFFFF), RoundedCornerShape(10.dp))
                         .clickable { replayKey++ },
                 )
-                // Side quick actions (Replay, Remove BG, Auto Cap)
+                // Side quick actions (Replay, Remove BG to show Main Video)
                 Column(
                     Modifier
                         .align(Alignment.CenterEnd)
@@ -311,20 +317,20 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                 }
             }
 
-            // 3-Tab Switcher
+            // 4-Tab Switcher
             Row(
                 Modifier
                     .fillMaxWidth()
                     .background(Color(0xFFFAF6F0))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                listOf("Themes (${TYPOGRAPHY_THEMES.size})", "Font & BG", "Edit Words (${captionIds.size})").forEachIndexed { idx, label ->
+                listOf("Themes", "Font & BG", "Edit (${captionIds.size})", "Text→Video").forEachIndexed { idx, label ->
                     val on = tab == idx
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(36.dp)
+                            .height(34.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .background(if (on) Color(0xFFD61334) else Color.White)
                             .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(20.dp))
@@ -333,9 +339,10 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                     ) {
                         Text(
                             label,
-                            style = Type.Small.copy(
+                            style = Type.Tiny.copy(
                                 color = if (on) Color.White else Color(0xFF33292C),
                                 fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 11.sp,
                             ),
                             maxLines = 1,
                         )
@@ -395,7 +402,7 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                             replayKey++
                         },
                     )
-                    else -> PerWordEditTab(
+                    2 -> PerWordEditTab(
                         vm = vm,
                         captionIds = captionIds,
                         activeClipId = activeClipId,
@@ -404,10 +411,42 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                         onConfig = { config = it; replayKey++ },
                         onOpenFullStyle = { id -> vm.panel = Panel.Text(id) },
                     )
+                    else -> TextToVideoTab(
+                        vm = vm,
+                        config = config,
+                        onConfig = { config = it; replayKey++ },
+                        fonts = allFonts,
+                        isVertical = isVertical,
+                        hasExistingCaptions = captionIds.isNotEmpty(),
+                        applying = applying,
+                        onCreate = { script, secondsPerLine, vertical, replaceExisting ->
+                            if (applying) return@TextToVideoTab
+                            applying = true
+                            scope.launch {
+                                val res = createTypographyVideoFromScript(
+                                    context = context,
+                                    vm = vm,
+                                    script = script,
+                                    secondsPerLine = secondsPerLine,
+                                    config = config,
+                                    vertical = vertical,
+                                    replaceExisting = replaceExisting,
+                                )
+                                applying = false
+                                res.onSuccess { msg ->
+                                    vm.message = msg
+                                    vm.panel = null
+                                }.onFailure { err ->
+                                    vm.message = err.message ?: "Failed to create typography video"
+                                }
+                            }
+                        },
+                    )
                 }
             }
 
-            // Bottom Action Bar
+            // Bottom Action Bar (hidden on Text→Video tab which has its own generate button)
+            if (tab != 3) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -472,6 +511,7 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                         Text("Done", style = Type.BodyStrong.copy(color = Color.White, fontSize = 14.sp))
                     }
                 }
+            }
             }
         }
     }
@@ -1080,7 +1120,166 @@ private fun PerWordEditTab(
     }
 }
 
-/** Live kinetic card rendering exact procedural artwork + distinct font + italic/bold + 14 animations. */
+/** Tab 3: Text to Typography Video — type/paste any script and generate a full kinetic typography video in one tap. */
+@Composable
+private fun TextToVideoTab(
+    vm: EditorViewModel,
+    config: TypographyConfig,
+    onConfig: (TypographyConfig) -> Unit,
+    fonts: Map<String, FontFamily?>,
+    isVertical: Boolean,
+    hasExistingCaptions: Boolean,
+    applying: Boolean,
+    onCreate: (script: String, secondsPerLine: Float, vertical: Boolean, replaceExisting: Boolean) -> Unit,
+) {
+    var script by remember { mutableStateOf("") }
+    var secondsPerLine by remember { mutableFloatStateOf(3.0f) }
+    var vertical by remember(isVertical) { mutableStateOf(isVertical) }
+    var replaceExisting by remember { mutableStateOf(true) }
+    val linesCount = remember(script) { script.lines().count { it.isNotBlank() } }
+
+    val hindiExample = "अंदर की आग जगाओ\nमेहनत कभी हारती नहीं\nसपने बड़े रखो\nजीत तुम्हारी होगी"
+    val englishExample = "Keep moving forward\nDream big every day\nHard work pays off\nYour time is now"
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("Text to Typography Video")
+            Spacer(Modifier.weight(1f))
+            Text(
+                "$linesCount line${if (linesCount == 1) "" else "s"} · %.1fs".format(linesCount * secondsPerLine),
+                style = Type.Tiny.copy(color = Color(0xFFD61334), fontWeight = FontWeight.Bold),
+            )
+        }
+
+        // Script input box
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(140.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White)
+                .border(1.dp, Color(0xFFE5DCD1), RoundedCornerShape(14.dp))
+                .padding(12.dp),
+        ) {
+            if (script.isEmpty()) {
+                Text(
+                    "Type or paste your lines here.\nHar line ek animated typography slide ban jayegi!",
+                    style = Type.Small.copy(color = Color(0xFF9C8E8E), lineHeight = 20.sp),
+                )
+            }
+            BasicTextField(
+                value = script,
+                onValueChange = { script = it.take(4000) },
+                textStyle = Type.Body.copy(color = Color(0xFF1B1620), fontSize = 14.sp, lineHeight = 20.sp),
+                cursorBrush = SolidColor(Color(0xFFD61334)),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Quick example chips
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LightTogglePill("Hindi Example", false) { script = hindiExample }
+            LightTogglePill("English Example", false) { script = englishExample }
+            if (script.isNotEmpty()) {
+                LightTogglePill("Clear", false) { script = "" }
+            }
+        }
+
+        // Quick Theme Strip
+        SectionTitle("Pick Style Theme")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TYPOGRAPHY_THEMES.take(18).forEach { theme ->
+                val on = config.themeName == theme.name
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TypographyPreviewCard(
+                        config = TypographyConfig.fromTheme(theme),
+                        line1 = theme.line1,
+                        bigWord = theme.bigWord,
+                        line3 = theme.line3,
+                        fontFamily = fonts[theme.fontFamily],
+                        replayKey = 0,
+                        animated = false,
+                        modifier = Modifier
+                            .size(width = 56.dp, height = 92.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (on) Modifier.border(2.5.dp, Color(0xFFD61334), RoundedCornerShape(8.dp))
+                                else Modifier.border(1.dp, Color(0x22000000), RoundedCornerShape(8.dp)),
+                            )
+                            .clickable {
+                                onConfig(
+                                    TypographyConfig.fromTheme(theme).copy(
+                                        applyThemeBg = config.applyThemeBg,
+                                        fullBackdrop = config.fullBackdrop,
+                                        bigWordLayout = config.bigWordLayout,
+                                    ),
+                                )
+                            },
+                    )
+                    Text(
+                        theme.name.substringBefore(" "),
+                        style = Type.Tiny.copy(color = if (on) Color(0xFFD61334) else Color(0xFF4A4040), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, fontSize = 9.sp),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        // Duration, Ratio, Background & Replace options
+        LightSlider("Duration per Line", secondsPerLine, 1.5f..6.0f, "%.1fs".format(secondsPerLine)) {
+            secondsPerLine = it
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LightToggleChip("9:16 Reels", vertical, Modifier.weight(1f)) { vertical = true }
+            LightToggleChip("16:9 YouTube", !vertical, Modifier.weight(1f)) { vertical = false }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LightToggleChip("Theme BG", config.applyThemeBg, Modifier.weight(1f)) {
+                onConfig(config.copy(applyThemeBg = true, fullBackdrop = true))
+            }
+            LightToggleChip("No BG (Main Video)", !config.applyThemeBg, Modifier.weight(1f)) {
+                onConfig(config.copy(applyThemeBg = false, fullBackdrop = false))
+            }
+        }
+        if (hasExistingCaptions) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LightToggleChip("Replace Captions", replaceExisting, Modifier.weight(1f)) { replaceExisting = true }
+                LightToggleChip("Append After", !replaceExisting, Modifier.weight(1f)) { replaceExisting = false }
+            }
+        }
+
+        // Generate button
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(if (linesCount > 0 && !applying) Color(0xFFD61334) else Color(0xFFE5DCD1))
+                .clickable(enabled = linesCount > 0 && !applying) {
+                    onCreate(script, secondsPerLine, vertical, replaceExisting)
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (applying) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            } else {
+                Text(
+                    if (linesCount > 0) "Create $linesCount-Line Typography Video" else "Type lines above to create video",
+                    style = Type.BodyStrong.copy(color = if (linesCount > 0) Color.White else Color(0xFF8C7E7E), fontSize = 14.sp),
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+/** Live kinetic card rendering exact procedural artwork OR the main video frame, with smart auto-fit text sizing. */
 @Composable
 fun TypographyPreviewCard(
     config: TypographyConfig,
@@ -1090,6 +1289,7 @@ fun TypographyPreviewCard(
     fontFamily: FontFamily?,
     replayKey: Int,
     animated: Boolean,
+    backdropBitmap: Bitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     val bg1 = parseColor(config.bg1, Color(0xFF3A1404))
@@ -1121,40 +1321,71 @@ fun TypographyPreviewCard(
     BoxWithConstraints(modifier.clipToBounds()) {
         val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val hPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val cardW = maxWidth.value
+        val cardH = maxHeight.value
         val isWide = wPx > hPx
-        val unit = if (isWide) maxHeight.value * 0.65f else maxWidth.value
-        val smallSp = (unit * 0.105f).coerceIn(7f, 22f).sp
-        val bigSp = (unit * 0.21f).coerceIn(12f, 40f).sp
+        val baseUnit = if (isWide) cardH * 0.58f else cardW
 
-        // Procedural artwork canvas (identical to exported PNG backdrop!)
-        Canvas(Modifier.fillMaxSize()) {
-            drawIntoCanvas { c ->
-                if (!config.applyThemeBg) {
-                    // Checkerboard showing transparent / removed background
-                    val cell = 14f
-                    val light = android.graphics.Paint().apply { color = 0xFF3A3A3E.toInt() }
-                    val dark = android.graphics.Paint().apply { color = 0xFF2B2B2E.toInt() }
-                    var y = 0f; var row = 0
-                    while (y < size.height) {
-                        var x = 0f; var col = 0
-                        while (x < size.width) {
-                            c.nativeCanvas.drawRect(x, y, x + cell, y + cell, if ((row + col) % 2 == 0) light else dark)
-                            x += cell; col++
+        // Smart responsive font fitting so long lines NEVER overflow or clip outside the preview card!
+        val l1Len = line1.length.coerceAtLeast(1)
+        val bigLen = bigWord.length.coerceAtLeast(1)
+        val l3Len = line3.length.coerceAtLeast(1)
+        val sideMaxLen = maxOf(l1Len, l3Len)
+        val sideScale = when {
+            sideMaxLen > 24 -> 0.58f
+            sideMaxLen > 16 -> 0.72f
+            sideMaxLen > 11 -> 0.86f
+            else -> 1.0f
+        }
+        val bigScale = when {
+            bigLen > 16 -> 0.48f
+            bigLen > 11 -> 0.62f
+            bigLen > 7 -> 0.78f
+            else -> 1.0f
+        }
+        val smallSp = (baseUnit * 0.088f * sideScale).coerceIn(6f, 15f).sp
+        val bigSp = (baseUnit * 0.165f * bigScale).coerceIn(9f, 26f).sp
+
+        // Background layer: Main Video frame when BG removed, else procedural theme artwork
+        if (!config.applyThemeBg && backdropBitmap != null) {
+            Image(
+                bitmap = backdropBitmap.asImageBitmap(),
+                contentDescription = "Main video",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // Subtle dim scrim so typography text pops sharply over any main video frame
+            Box(Modifier.fillMaxSize().background(Color(0x33000000)))
+        } else {
+            Canvas(Modifier.fillMaxSize()) {
+                drawIntoCanvas { c ->
+                    if (!config.applyThemeBg) {
+                        // Subtle dark checkerboard when no main video frame exists yet
+                        val cell = 14f
+                        val light = android.graphics.Paint().apply { color = 0xFF3A3A3E.toInt() }
+                        val dark = android.graphics.Paint().apply { color = 0xFF2B2B2E.toInt() }
+                        var y = 0f; var row = 0
+                        while (y < size.height) {
+                            var x = 0f; var col = 0
+                            while (x < size.width) {
+                                c.nativeCanvas.drawRect(x, y, x + cell, y + cell, if ((row + col) % 2 == 0) light else dark)
+                                x += cell; col++
+                            }
+                            y += cell; row++
                         }
-                        y += cell; row++
+                    } else {
+                        drawTypographyArtwork(
+                            canvas = c.nativeCanvas,
+                            w = size.width,
+                            h = size.height,
+                            bg1Hex = config.bg1,
+                            bg2Hex = config.bg2,
+                            accentHex = config.accentColor,
+                            artStyle = config.artStyle,
+                            decor = config.decor,
+                            phase = if (animated) artPhase else 0f,
+                        )
                     }
-                } else {
-                    drawTypographyArtwork(
-                        canvas = c.nativeCanvas,
-                        w = size.width,
-                        h = size.height,
-                        bg1Hex = config.bg1,
-                        bg2Hex = config.bg2,
-                        accentHex = config.accentColor,
-                        artStyle = config.artStyle,
-                        decor = config.decor,
-                        phase = if (animated) artPhase else 0f,
-                    )
                 }
             }
         }
@@ -1163,40 +1394,40 @@ fun TypographyPreviewCard(
         val animMod = Modifier.graphicsLayer {
             when (config.animation) {
                 "fade" -> alpha = p
-                "up" -> { alpha = p; translationY = (1f - p) * hPx * 0.16f }
+                "up" -> { alpha = p; translationY = (1f - p) * hPx * 0.14f }
                 "pop" -> {
                     alpha = (p * 2f).coerceIn(0f, 1f)
-                    val s = if (p < 0.7f) (p / 0.7f) * 1.18f else 1.18f - ((p - 0.7f) / 0.3f) * 0.18f
+                    val s = if (p < 0.7f) (p / 0.7f) * 1.12f else 1.12f - ((p - 0.7f) / 0.3f) * 0.12f
                     scaleX = s; scaleY = s
                 }
                 "bounce" -> {
                     alpha = (p * 2.5f).coerceIn(0f, 1f)
                     val s = when {
-                        p < 0.4f -> (p / 0.4f) * 1.25f
-                        p < 0.65f -> 1.25f - ((p - 0.4f) / 0.25f) * 0.32f
-                        p < 0.85f -> 0.93f + ((p - 0.65f) / 0.2f) * 0.12f
-                        else -> 1.05f - ((p - 0.85f) / 0.15f) * 0.05f
+                        p < 0.4f -> (p / 0.4f) * 1.16f
+                        p < 0.65f -> 1.16f - ((p - 0.4f) / 0.25f) * 0.22f
+                        p < 0.85f -> 0.94f + ((p - 0.65f) / 0.2f) * 0.09f
+                        else -> 1.03f - ((p - 0.85f) / 0.15f) * 0.03f
                     }
                     scaleX = s; scaleY = s
                 }
-                "slide" -> { alpha = p; translationX = -(1f - p) * wPx * 0.6f }
-                "sweep" -> { alpha = p; translationX = -(1f - p) * wPx * 0.32f; val s = 0.85f + 0.15f * p; scaleX = s; scaleY = s }
-                "zoom" -> { alpha = p; val s = 2.0f - 1.0f * p; scaleX = s; scaleY = s }
+                "slide" -> { alpha = p; translationX = -(1f - p) * wPx * 0.45f }
+                "sweep" -> { alpha = p; translationX = -(1f - p) * wPx * 0.25f; val s = 0.88f + 0.12f * p; scaleX = s; scaleY = s }
+                "zoom" -> { alpha = p; val s = 1.65f - 0.65f * p; scaleX = s; scaleY = s }
                 "flip" -> { alpha = p; rotationX = (1f - p) * 90f }
                 "drop" -> {
                     alpha = p
-                    translationY = if (p < 0.7f) -(1f - p / 0.7f) * hPx * 0.45f else ((p - 0.7f) / 0.3f) * (1f - p) * hPx * 0.22f
+                    translationY = if (p < 0.7f) -(1f - p / 0.7f) * hPx * 0.35f else ((p - 0.7f) / 0.3f) * (1f - p) * hPx * 0.18f
                 }
-                "spin" -> { alpha = p; rotationZ = -(1f - p) * 180f; val s = 0.25f + 0.75f * p; scaleX = s; scaleY = s }
+                "spin" -> { alpha = p; rotationZ = -(1f - p) * 180f; val s = 0.30f + 0.70f * p; scaleX = s; scaleY = s }
                 "swing" -> {
                     alpha = (p * 2f).coerceIn(0f, 1f)
-                    rotationZ = sin(p * Math.PI * 3.0).toFloat() * (1f - p) * 18f
+                    rotationZ = sin(p * Math.PI * 3.0).toFloat() * (1f - p) * 14f
                 }
                 "wave" -> {
                     alpha = (p * 2f).coerceIn(0f, 1f)
-                    translationY = sin(p * Math.PI * 2.5).toFloat() * (1f - p) * hPx * 0.09f
+                    translationY = sin(p * Math.PI * 2.5).toFloat() * (1f - p) * hPx * 0.08f
                 }
-                "blur" -> { alpha = p; val s = 1.2f - 0.2f * p; scaleX = s; scaleY = s }
+                "blur" -> { alpha = p; val s = 1.15f - 0.15f * p; scaleX = s; scaleY = s }
                 "write" -> { alpha = p }
             }
         }
@@ -1219,22 +1450,32 @@ fun TypographyPreviewCard(
             textDecoration = deco,
             textAlign = align,
             color = textColor,
-            shadow = if (config.shadow) Shadow(Color(0x99000000), Offset(1f, 2f), 4f) else null,
+            lineHeight = smallSp * 1.24f,
+            shadow = if (config.shadow || (!config.applyThemeBg && backdropBitmap != null)) Shadow(Color(0xCC000000), Offset(1f, 2f), 5f) else null,
         )
 
         val plateBg = if (config.plateColor.isNotBlank()) parseColor(config.plateColor) else Color.Transparent
 
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp).then(animMod),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (cardW > 110f) 10.dp else 5.dp, vertical = 6.dp)
+                .then(animMod),
             horizontalAlignment = when (config.align) {
                 "left" -> Alignment.Start
                 "right" -> Alignment.End
                 else -> Alignment.CenterHorizontally
             },
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         ) {
             if (line1.isNotBlank()) {
-                Text(line1, style = baseStyle.copy(fontSize = smallSp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    line1,
+                    style = baseStyle.copy(fontSize = smallSp, lineHeight = smallSp * 1.22f),
+                    maxLines = 2,
+                    softWrap = true,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             if (bigWord.isNotBlank()) {
                 val bigMod = when {
@@ -1242,26 +1483,32 @@ fun TypographyPreviewCard(
                         Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .background(if (config.plateColor.isNotBlank()) plateBg else accentColor)
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
                     else -> Modifier
                 }
                 val bigStyle = when (config.highlight) {
-                    "box" -> baseStyle.copy(fontSize = bigSp, color = if (config.plateColor.isNotBlank()) textColor else bg1, fontWeight = FontWeight.ExtraBold)
-                    "glow" -> baseStyle.copy(fontSize = bigSp, color = accentColor, fontWeight = FontWeight.ExtraBold, shadow = Shadow(accentColor, Offset.Zero, if (animated) 18f else 8f))
-                    "grad" -> baseStyle.copy(fontSize = bigSp, fontWeight = FontWeight.ExtraBold, brush = Brush.verticalGradient(listOf(Color(0xFFFFF2B0), accentColor)))
-                    "underline" -> baseStyle.copy(fontSize = bigSp, color = accentColor, textDecoration = TextDecoration.Underline)
-                    "sticker" -> baseStyle.copy(fontSize = bigSp, color = accentColor, fontWeight = FontWeight.Black)
-                    else -> baseStyle.copy(fontSize = bigSp, color = accentColor, fontWeight = FontWeight.ExtraBold)
+                    "box" -> baseStyle.copy(fontSize = bigSp, lineHeight = bigSp * 1.15f, color = if (config.plateColor.isNotBlank()) textColor else bg1, fontWeight = FontWeight.ExtraBold)
+                    "glow" -> baseStyle.copy(fontSize = bigSp, lineHeight = bigSp * 1.15f, color = accentColor, fontWeight = FontWeight.ExtraBold, shadow = Shadow(accentColor, Offset.Zero, if (animated) 14f else 6f))
+                    "grad" -> baseStyle.copy(fontSize = bigSp, lineHeight = bigSp * 1.15f, fontWeight = FontWeight.ExtraBold, brush = Brush.verticalGradient(listOf(Color(0xFFFFF2B0), accentColor)))
+                    "underline" -> baseStyle.copy(fontSize = bigSp, lineHeight = bigSp * 1.15f, color = accentColor, textDecoration = TextDecoration.Underline)
+                    "sticker" -> baseStyle.copy(fontSize = bigSp, lineHeight = bigSp * 1.15f, color = accentColor, fontWeight = FontWeight.Black)
+                    else -> baseStyle.copy(fontSize = bigSp, lineHeight = bigSp * 1.15f, color = accentColor, fontWeight = FontWeight.ExtraBold)
                 }
                 Box(bigMod) {
                     if (config.highlight == "sticker" || config.strokeWidth > 0.002f) {
-                        Text(bigWord, style = bigStyle.copy(color = strokeColor, drawStyle = Stroke(width = 6f), shadow = null), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(bigWord, style = bigStyle.copy(color = strokeColor, drawStyle = Stroke(width = 4f), shadow = null), maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(bigWord, style = bigStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(bigWord, style = bigStyle, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (line3.isNotBlank()) {
-                Text(line3, style = baseStyle.copy(fontSize = smallSp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    line3,
+                    style = baseStyle.copy(fontSize = smallSp, lineHeight = smallSp * 1.22f),
+                    maxLines = 2,
+                    softWrap = true,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

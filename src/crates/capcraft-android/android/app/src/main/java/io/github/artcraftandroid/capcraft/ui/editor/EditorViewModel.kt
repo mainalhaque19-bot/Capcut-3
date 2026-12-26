@@ -187,7 +187,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 exportGif = false
             }
             when {
-                incoming.isEmpty() -> {}
+                incoming.isEmpty() -> if (then != null) openTool(then)
                 then == "collage" -> startCollage(incoming)
                 then == "autocut" -> startAutoCut(incoming)
                 else -> addToMain(incoming, atEnd = true) { openTool(then) }
@@ -458,6 +458,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     private fun openTool(then: String?) {
         when (then) {
             "captions" -> panel = Panel.Captions
+            "typography" -> panel = Panel.Typography(3)
             "removebg" -> mainClipAtPlayhead()?.let { selected = it.id; panel = Panel.RemoveBg }
             "speed" -> mainClipAtPlayhead()?.let { selected = it.id; panel = Panel.Speed(curve = false) }
             "stabilize" -> mainClipAtPlayhead()?.let { selected = it.id; panel = Panel.Stabilize }
@@ -905,7 +906,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             val result = withContext(Threads.commands) { runCatching { s.captionsSrt() } }
             result.onSuccess { text ->
                 captionsOut = text
-                save("CapCraft_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) + ".srt")
+                save("CuttingMaster_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) + ".srt")
             }.onFailure { fail(it) }
         }
     }

@@ -319,6 +319,7 @@ private fun groupTools(vm: EditorViewModel, id: String, pickers: Pickers): List<
     "captions" -> listOf(
         Tool("entercaptions", "Enter captions", LucideIcons.TextCursorInput) { vm.panel = Panel.EnterCaptions },
         Tool("autocaptions", "Auto Captions", LucideIcons.Captions) { vm.panel = Panel.Captions },
+        Tool("texttovideo", "Text to Video", LucideIcons.Type) { vm.panel = Panel.Typography(3) },
         Tool("typographythemes", "Typography", LucideIcons.Sparkles) { vm.panel = Panel.Typography(0) },
         Tool("captiontemplates", "Caption templates", LucideIcons.LayoutTemplate) { vm.panel = Panel.CaptionTemplates },
         Tool("autolyrics", "Auto lyrics", LucideIcons.Music) { vm.panel = Panel.Lyrics },

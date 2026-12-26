@@ -485,7 +485,74 @@ suspend fun removeTypographyBackground(vm: EditorViewModel): Result<String> = wi
                 .toString(),
         )
         withContext(Dispatchers.Main) { vm.applyView(view) }
-        "Theme background removed"
+        "Background removed — text now shows over main video"
+    }
+}
+
+/**
+ * Generates a full multi-clip kinetic typography video from a multi-line [script],
+ * applying [config] (theme, font, colors, animation, optional backdrop or transparent over main video).
+ */
+suspend fun createTypographyVideoFromScript(
+    context: Context,
+    vm: EditorViewModel,
+    script: String,
+    secondsPerLine: Float,
+    config: TypographyConfig,
+    vertical: Boolean,
+    replaceExisting: Boolean,
+): Result<String> = withContext(Threads.commands) {
+    runCatching {
+        val lines = script.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        require(lines.isNotEmpty()) { "Enter at least one line of text" }
+        val session = vm.session ?: error("No open project")
+        val resolvedFamily = ensureTypographyFontInProject(context, vm, config.fontFamily)
+
+        // Set chosen aspect ratio (9:16 Reels/Shorts or 16:9 YouTube)
+        if (vertical) session.setCanvas(1080u, 1920u) else session.setCanvas(1920u, 1080u)
+
+        val oldIds = timelineCaptionIds(vm)
+        val keptIds = if (replaceExisting && oldIds.isNotEmpty()) {
+            runCatching { session.delete(oldIds) }
+            emptyList()
+        } else {
+            oldIds
+        }
+
+        val durUs = (secondsPerLine.coerceIn(1.0f, 10.0f) * 1_000_000f).toLong()
+        var cursorUs = if (!replaceExisting && keptIds.isNotEmpty()) {
+            session.view().rows.flatMap { it.clips }.filter { it.id in keptIds }.maxOfOrNull { it.startUs + it.durationUs } ?: 0L
+        } else {
+            0L
+        }
+
+        val createdIds = mutableListOf<String>()
+        lines.forEach { line ->
+            val style = JSONObject()
+                .put("content", line)
+                .put("fontFamily", resolvedFamily)
+                .put("fontSize", config.fontSize.toDouble())
+                .put("fontWeight", config.fontWeight)
+                .put("color", config.textColor)
+            val v = session.addText(cursorUs, durUs, style.toString())
+            if (v.createdId.isNotEmpty()) {
+                createdIds += v.createdId
+            }
+            cursorUs += durUs
+        }
+
+        val allIds = keptIds + createdIds
+        val idsJson = JSONArray()
+        allIds.forEach(idsJson::put)
+        val updated = session.applyBatch(
+            JSONArray()
+                .put(JSONObject().put("op", "setTimelineExtra").put("key", "capcraftCaptions").put("value", idsJson))
+                .toString(),
+        )
+        withContext(Dispatchers.Main) { vm.applyView(updated) }
+
+        applyTypographyTheme(context, vm, config.copy(fontFamily = resolvedFamily), createSampleIfEmpty = false).getOrThrow()
+        "Created ${createdIds.size}-line typography video (${config.themeName})"
     }
 }
 
@@ -685,12 +752,17 @@ suspend fun applyTypographyTheme(
                     val endChar = startChar + big.length
                     val startCp = built.codePointCount(0, startChar)
                     val endCp = built.codePointCount(0, endChar)
+                    val bigScale = when {
+                        big.length > 14 -> 1.15
+                        big.length > 9 -> 1.30
+                        else -> 1.48
+                    }
                     val run = JSONObject()
                         .put("start", startCp)
                         .put("end", endCp)
                         .put("color", if (config.highlight == "box") config.bg1 else config.accentColor)
                         .put("fontWeight", 900)
-                        .put("fontScale", 1.55)
+                        .put("fontScale", bigScale)
                     if (config.highlight == "underline") run.put("underline", true)
                     if (config.highlight == "sticker") run.put("strokeColor", config.strokeColor)
                     runs.put(run)
@@ -699,10 +771,21 @@ suspend fun applyTypographyTheme(
                 content = cased
             }
 
+            // Clamp fontSize slightly for long lines so exported video text always fits comfortably inside the frame
+            val maxLineLen = content.lines().maxOfOrNull { it.length } ?: 0
+            val fitFactor = when {
+                maxLineLen > 24 -> 0.70
+                maxLineLen > 16 -> 0.82
+                maxLineLen > 11 -> 0.92
+                else -> 1.0
+            }
+            val fittedSize = (config.fontSize * fitFactor).coerceIn(0.032, 0.13)
+
             val nextText = JSONObject(oldText.toString())
                 .put("content", content)
                 .put("fontFamily", resolvedFamily)
-                .put("fontSize", config.fontSize.toDouble())
+                .put("fontSize", fittedSize)
+                .put("maxWidth", 0.86)
                 .put("fontWeight", config.fontWeight)
                 .put("italic", config.italic)
                 .put("underline", config.underline)
