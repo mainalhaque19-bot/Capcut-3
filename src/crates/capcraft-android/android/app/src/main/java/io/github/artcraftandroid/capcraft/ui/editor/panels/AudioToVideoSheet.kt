@@ -98,7 +98,8 @@ fun AudioToVideoSheet(vm: EditorViewModel) {
             },
         )
     }
-    var config by remember { mutableStateOf(savedTypographyConfig(vm)) }
+    var config by remember { mutableStateOf(savedTypographyConfig(vm).copy(align = "center", wordReveal = false)) }
+    var wordsPerScreen by remember { mutableIntStateOf(4) } // 3, 4, or 0 (all)
     var replaceCaptions by remember { mutableStateOf(true) }
     var job by remember { mutableStateOf<Pair<String, Float>?>(null) }
     var replayKey by remember { mutableIntStateOf(0) }
@@ -154,10 +155,19 @@ fun AudioToVideoSheet(vm: EditorViewModel) {
                         vm.applyView(result)
                         val (w, h) = ratioSize()
                         setCanvasPreset(vm, w, h)
-                        applyTypographyTheme(context, vm, config, createSampleIfEmpty = false)
+                        if (wordsPerScreen > 0) {
+                            splitCaptionsIntoShortChunks(vm, wordsPerScreen)
+                        }
+                        val styledCfg = config.copy(
+                            align = "center",
+                            wordReveal = false,
+                            wordsPerScreen = wordsPerScreen,
+                        )
+                        applyTypographyTheme(context, vm, styledCfg, createSampleIfEmpty = false)
                         job = null
                         vm.panel = null
-                        vm.message = "Audio to Typography Video ready (${config.themeName})"
+                        val chunkTag = if (wordsPerScreen > 0) "$wordsPerScreen words" else "full lines"
+                        vm.message = "Audio to Video ready (${config.themeName} · $chunkTag · centered)"
                     } else {
                         afterDownload = true
                         refreshModels++
@@ -419,6 +429,32 @@ fun AudioToVideoSheet(vm: EditorViewModel) {
                                 label,
                                 style = Type.Small.copy(color = if (on) Color(0xFFD61334) else Color(0xFF1B1620), fontWeight = FontWeight.Bold),
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+
+                // Words per screen (3–4 centered words synced with audio!)
+                Text("Words per Screen (Centered + Synced)", style = Type.Small.copy(color = Color(0xFF1B1620), fontWeight = FontWeight.Bold))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(3 to "3 Words", 4 to "4 Words", 0 to "Full Line").forEach { (count, label) ->
+                        val on = wordsPerScreen == count
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (on) Color(0xFFD61334) else Color.White)
+                                .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(10.dp))
+                                .clickable { wordsPerScreen = count },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                style = Type.Tiny.copy(
+                                    color = if (on) Color.White else Color(0xFF1B1620),
+                                    fontWeight = FontWeight.Bold,
+                                ),
                             )
                         }
                     }

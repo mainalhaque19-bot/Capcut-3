@@ -221,9 +221,13 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
                     job = null
                     if (result != null) {
                         vm.applyView(result)
+                        splitCaptionsIntoShortChunks(vm, 4)
                         val chosenTypo = typoTheme
                         if (chosenTypo != null) {
                             val cfg = TypographyConfig.fromTheme(chosenTypo).copy(
+                                align = "center",
+                                wordReveal = false,
+                                wordsPerScreen = 4,
                                 applyThemeBg = typoBackdrop,
                                 fullBackdrop = typoBackdrop,
                             )
@@ -233,7 +237,7 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
                             dress()
                         }
                         vm.panel = null
-                        vm.message = if (chosenTypo != null) "Captions added with ${chosenTypo.name}" else "Captions added"
+                        vm.message = if (chosenTypo != null) "Captions added with ${chosenTypo.name} (3–4 words)" else "Captions added (3–4 words)"
                     } else {
                         then = true
                         refresh++

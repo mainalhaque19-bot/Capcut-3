@@ -41,10 +41,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -82,7 +84,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.github.artcraftandroid.capcraft.core.SpeechListener
+import io.github.artcraftandroid.capcraft.core.SpeechModel
+import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.core.Voice
+import io.github.artcraftandroid.capcraft.core.cancelSpeech
+import io.github.artcraftandroid.capcraft.core.downloadSpeechModel
+import io.github.artcraftandroid.capcraft.core.voiceModels
+import io.github.artcraftandroid.capcraft.core.voices
+import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.clock
+import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -91,8 +103,10 @@ import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
 import io.github.artcraftandroid.capcraft.ui.editor.Panel
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -168,11 +182,16 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
     var activeClipId by remember(captionIds) {
         mutableStateOf(captionIds.firstOrNull { it == vm.selected } ?: captionIds.firstOrNull())
     }
-    val previewSample = remember(activeClipId, captionIds, config.themeName, vm.timeline?.revision) {
+    val previewSample = remember(activeClipId, captionIds, config.themeName, config.wordsPerScreen, vm.timeline?.revision) {
         val id = activeClipId ?: captionIds.firstOrNull()
         val text = id?.let { vm.clipJson(it)?.optJSONObject("text")?.optString("content") }?.takeIf { it.isNotBlank() }
         if (text != null) {
-            splitThreeLines(text)
+            val shortText = if (config.wordsPerScreen > 0) {
+                splitIntoWordChunks(text, config.wordsPerScreen).firstOrNull() ?: text
+            } else {
+                text
+            }
+            splitThreeLines(shortText)
         } else {
             val t = TYPOGRAPHY_THEMES.firstOrNull { it.name == config.themeName } ?: TYPOGRAPHY_THEMES.first()
             Triple(t.line1, t.bigWord, t.line3)
@@ -183,7 +202,15 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
         if (applying) return
         applying = true
         scope.launch {
-            val result = applyTypographyTheme(context, vm, config, createSampleIfEmpty = createSampleIfEmpty)
+            if (!createSampleIfEmpty && config.wordsPerScreen > 0 && captionIds.isNotEmpty()) {
+                splitCaptionsIntoShortChunks(vm, config.wordsPerScreen)
+            }
+            val result = applyTypographyTheme(
+                context,
+                vm,
+                config.copy(align = config.align.ifBlank { "center" }),
+                createSampleIfEmpty = createSampleIfEmpty,
+            )
             applying = false
             result.onSuccess { msg ->
                 vm.message = msg
@@ -229,7 +256,12 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (tab == 0) "Style Store" else if (tab == 1) "Font & Background" else "Edit Words",
+                        when (tab) {
+                            0 -> "Style Store"
+                            1 -> "Font & Background"
+                            2 -> "Edit Words"
+                            else -> "Text to Video"
+                        },
                         style = Type.BodyStrong.copy(fontSize = 17.sp, color = Color(0xFF1B1620)),
                     )
                     Text(
@@ -402,6 +434,9 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                         onConfig = { config = it; replayKey++ },
                         onUseTheme = { theme ->
                             val next = TypographyConfig.fromTheme(theme).copy(
+                                align = "center",
+                                wordReveal = false,
+                                wordsPerScreen = config.wordsPerScreen,
                                 applyThemeBg = config.applyThemeBg,
                                 fullBackdrop = config.fullBackdrop,
                                 bigWordLayout = config.bigWordLayout,
@@ -410,6 +445,9 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                             replayKey++
                             scope.launch {
                                 applying = true
+                                if (captionIds.isNotEmpty() && next.wordsPerScreen > 0) {
+                                    splitCaptionsIntoShortChunks(vm, next.wordsPerScreen)
+                                }
                                 val res = applyTypographyTheme(context, vm, next, createSampleIfEmpty = captionIds.isEmpty())
                                 applying = false
                                 res.onSuccess { vm.message = it }.onFailure { vm.message = it.message ?: "Error" }
@@ -417,6 +455,9 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                         },
                         onSelectPreview = { theme ->
                             config = TypographyConfig.fromTheme(theme).copy(
+                                align = "center",
+                                wordReveal = false,
+                                wordsPerScreen = config.wordsPerScreen,
                                 applyThemeBg = config.applyThemeBg,
                                 fullBackdrop = config.fullBackdrop,
                                 bigWordLayout = config.bigWordLayout,
@@ -463,7 +504,8 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                         isVertical = isVertical,
                         hasExistingCaptions = captionIds.isNotEmpty(),
                         applying = applying,
-                        onCreate = { script, secondsPerLine, width, height, replaceExisting ->
+                        onSetApplying = { applying = it },
+                        onCreate = { script, secondsPerLine, width, height, replaceExisting, wordsPerScreen ->
                             if (applying) return@TextToVideoTab
                             applying = true
                             scope.launch {
@@ -472,9 +514,10 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                                     vm = vm,
                                     script = script,
                                     secondsPerLine = secondsPerLine,
-                                    config = config,
+                                    config = config.copy(align = "center", wordReveal = false, wordsPerScreen = wordsPerScreen),
                                     vertical = height >= width,
                                     replaceExisting = replaceExisting,
+                                    wordsPerScreen = wordsPerScreen,
                                 ).onSuccess {
                                     if (width == height) setCanvasPreset(vm, 1080, 1080)
                                 }
@@ -664,6 +707,15 @@ private fun StyleStoreThemesTab(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val wordsLabel = if (config.wordsPerScreen == 0) "Words: All" else "Words: ${config.wordsPerScreen}"
+            LightTogglePill(wordsLabel, config.wordsPerScreen > 0) {
+                val nextW = when (config.wordsPerScreen) {
+                    3 -> 4
+                    4 -> 0
+                    else -> 3
+                }
+                onConfig(config.copy(wordsPerScreen = nextW))
+            }
             LightTogglePill("Theme BG", config.applyThemeBg) { onConfig(config.copy(applyThemeBg = it)) }
             LightTogglePill("Cover Video", config.fullBackdrop) { onConfig(config.copy(fullBackdrop = it, applyThemeBg = if (it) true else config.applyThemeBg)) }
             LightTogglePill("Big Word 3-Line", config.bigWordLayout) { onConfig(config.copy(bigWordLayout = it)) }
@@ -935,7 +987,7 @@ private fun FontAndBackgroundTab(
             }
         }
 
-        SectionTitle("Animation Style (14)")
+        SectionTitle("Animation Style (${TYPOGRAPHY_ANIMATIONS.size})")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TYPOGRAPHY_ANIMATIONS.forEach { anim ->
                 val on = config.animation == anim
@@ -945,7 +997,7 @@ private fun FontAndBackgroundTab(
                         .clip(RoundedCornerShape(18.dp))
                         .background(if (on) Color(0xFFD61334) else Color.White)
                         .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(18.dp))
-                        .clickable { onConfig(config.copy(animation = anim, wordReveal = anim == "write")) }
+                        .clickable { onConfig(config.copy(animation = anim)) }
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1218,7 +1270,7 @@ private fun PerWordEditTab(
     }
 }
 
-/** Tab 3: Text to Typography Video — type/paste any script and generate a full kinetic typography video in one tap. */
+/** Tab 3: Text to Typography Video — chunks script into 3–4 centered words with real synced Voiceover Audio or silent timer. */
 @Composable
 private fun TextToVideoTab(
     vm: EditorViewModel,
@@ -1228,18 +1280,155 @@ private fun TextToVideoTab(
     isVertical: Boolean,
     hasExistingCaptions: Boolean,
     applying: Boolean,
-    onCreate: (script: String, secondsPerLine: Float, width: Int, height: Int, replaceExisting: Boolean) -> Unit,
+    onSetApplying: (Boolean) -> Unit,
+    onCreate: (script: String, secondsPerLine: Float, width: Int, height: Int, replaceExisting: Boolean, wordsPerScreen: Int) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var script by remember { mutableStateOf("") }
-    var secondsPerLine by remember { mutableFloatStateOf(3.0f) }
+    var secondsPerLine by remember { mutableFloatStateOf(2.5f) }
+    var wordsPerScreen by remember { mutableIntStateOf(if (config.wordsPerScreen in listOf(0, 3, 4)) config.wordsPerScreen else 4) }
     var sizeMode by remember(isVertical) { mutableIntStateOf(if (isVertical) 0 else 2) } // 0=9:16, 1=1:1, 2=16:9
     var replaceExisting by remember { mutableStateOf(true) }
-    val linesCount = remember(script) { script.lines().count { it.isNotBlank() } }
+
+    // Real Voiceover Audio (Kokoro TTS) so text AND its spoken audio appear together on the timeline!
+    var voiceoverOn by remember { mutableStateOf(true) }
+    var model by remember { mutableStateOf<SpeechModel?>(null) }
+    var voiceList by remember { mutableStateOf<List<Voice>>(emptyList()) }
+    var selectedVoiceId by remember { mutableStateOf<Int?>(null) }
+    var refreshModels by remember { mutableIntStateOf(0) }
+    var afterDownload by remember { mutableStateOf(false) }
+    var ttsJob by remember { mutableStateOf<Pair<String, Float>?>(null) }
+
+    LaunchedEffect(refreshModels) {
+        withContext(Threads.thumbnails) {
+            runCatching {
+                voiceModels().sortedBy { m -> if (m.id.contains("kokoro-int8")) 0 else if (m.id.contains("kokoro")) 1 else 2 }.firstOrNull()
+            }.getOrNull() to runCatching { voices().filter { !it.name.contains("clone", ignoreCase = true) } }.getOrDefault(emptyList())
+        }.let { (m, v) ->
+            model = m
+            voiceList = v.filter { m == null || it.family == m.family }.take(24)
+            if (selectedVoiceId == null) selectedVoiceId = voiceList.firstOrNull()?.id
+        }
+    }
+    DisposableEffect(Unit) { onDispose { if (ttsJob != null) runCatching { cancelSpeech() } } }
+
+    val chunks = remember(script, wordsPerScreen) { splitIntoWordChunks(script, wordsPerScreen) }
     val wordCount = remember(script) { Regex("\\S+").findAll(script).count() }
 
     val hindiExample = "अंदर की आग जगाओ\nमेहनत कभी हारती नहीं\nसपने बड़े रखो\nजीत तुम्हारी होगी"
-    val englishExample = "Keep moving forward\nDream big every day\nHard work pays off\nYour time is now"
+    val englishExample = "Keep moving forward today\nDream big every day\nHard work always pays\nYour time is now"
+
+    val dims = when (sizeMode) {
+        1 -> 1080 to 1080
+        2 -> 1920 to 1080
+        else -> 1080 to 1920
+    }
+
+    fun makeSpeechListener(onFetched: () -> Unit): SpeechListener = object : SpeechListener {
+        override fun onProgress(fraction: Float, stage: String) {
+            scope.launch(Dispatchers.Main) {
+                ttsJob = when (stage) {
+                    "download" -> "Downloading voice"
+                    "unpack" -> "Unpacking voice"
+                    "load" -> "Loading voice"
+                    else -> "Generating audio + text"
+                } to fraction
+            }
+        }
+
+        override fun onDone(result: TimelineView?) {
+            scope.launch(Dispatchers.Main) {
+                if (result != null) {
+                    vm.applyView(result)
+                    setCanvasPreset(vm, dims.first, dims.second)
+                    val styled = config.copy(
+                        align = "center",
+                        wordReveal = false,
+                        wordsPerScreen = wordsPerScreen,
+                    )
+                    applyTypographyTheme(context, vm, styled, createSampleIfEmpty = false)
+                        .onSuccess {
+                            ttsJob = null
+                            onSetApplying(false)
+                            vm.message = "Created ${chunks.size}-screen video with synced audio!"
+                            vm.panel = null
+                        }
+                        .onFailure { err ->
+                            ttsJob = null
+                            onSetApplying(false)
+                            vm.message = err.message ?: "Style apply failed"
+                        }
+                } else {
+                    onFetched()
+                }
+            }
+        }
+
+        override fun onFailed(message: String) {
+            scope.launch(Dispatchers.Main) {
+                ttsJob = null
+                onSetApplying(false)
+                vm.message = message
+            }
+        }
+    }
+
+    fun generateWithVoice() {
+        val s = vm.session ?: return
+        val m = model
+        val v = selectedVoiceId
+        if (!voiceoverOn || m == null || v == null || chunks.isEmpty()) {
+            onCreate(script, secondsPerLine, dims.first, dims.second, replaceExisting, wordsPerScreen)
+            return
+        }
+        val chunkedScript = chunks.joinToString("\n")
+        if (!m.downloaded) {
+            afterDownload = true
+            onSetApplying(true)
+            ttsJob = "Downloading voice" to 0f
+            runCatching {
+                downloadSpeechModel(m.id, m.family, makeSpeechListener {
+                    refreshModels++
+                })
+            }.onFailure {
+                ttsJob = null
+                afterDownload = false
+                onSetApplying(false)
+                vm.message = it.userMessage
+            }
+            return
+        }
+        onSetApplying(true)
+        ttsJob = "Generating audio + text" to 0f
+        scope.launch(Threads.commands) {
+            runCatching {
+                val startAt = if (replaceExisting) {
+                    val oldIds = timelineCaptionIds(vm)
+                    if (oldIds.isNotEmpty()) {
+                        runCatching { s.delete(oldIds) }
+                    }
+                    0L
+                } else {
+                    s.view().durationUs.coerceAtLeast(0L)
+                }
+                s.enterCaptionsSpoken(chunkedScript, startAt, m.id, v, makeSpeechListener { refreshModels++ })
+            }.onFailure { e ->
+                launch(Dispatchers.Main) {
+                    ttsJob = null
+                    onSetApplying(false)
+                    vm.message = e.userMessage
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(model, selectedVoiceId) {
+        if (afterDownload && model?.downloaded == true && selectedVoiceId != null) {
+            afterDownload = false
+            generateWithVoice()
+        }
+    }
 
     Column(
         Modifier
@@ -1252,12 +1441,13 @@ private fun TextToVideoTab(
             SectionTitle("Your script")
             Spacer(Modifier.weight(1f))
             Text(
-                "$wordCount words · $linesCount lines · ~%.0fs".format(linesCount * secondsPerLine),
+                if (voiceoverOn) "$wordCount words · ${chunks.size} screens · Audio ON"
+                else "$wordCount words · ${chunks.size} screens · ~%.0fs".format(chunks.size * secondsPerLine),
                 style = Type.Tiny.copy(color = Color(0xFFD61334), fontWeight = FontWeight.Bold),
             )
         }
 
-        // Script input box with Paste, Clear & char count (matching screenshot 2!)
+        // Script input box with Paste, Clear & char count
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1266,10 +1456,10 @@ private fun TextToVideoTab(
                 .border(1.5.dp, Color(0xFF1B1620), RoundedCornerShape(14.dp))
                 .padding(12.dp),
         ) {
-            Box(Modifier.fillMaxWidth().height(112.dp)) {
+            Box(Modifier.fillMaxWidth().height(106.dp)) {
                 if (script.isEmpty()) {
                     Text(
-                        "Type or paste your script here.\nHar line ek animated typography slide ban jayegi!",
+                        "Type or paste your script here.\nHar 3–4 words center me show honge — audio ke saath exact same time!",
                         style = Type.Small.copy(color = Color(0xFF9C8E8E), lineHeight = 20.sp),
                     )
                 }
@@ -1327,7 +1517,75 @@ private fun TextToVideoTab(
             LightTogglePill("🎤 Audio→Video", false) { vm.panel = Panel.AudioToVideo }
         }
 
-        // Video size: Reels 9:16 | Square 1:1 | YouTube 16:9 (matching screenshot 2!)
+        // Words per screen (3 or 4 words centered!)
+        SectionTitle("Words per Screen (Centered)")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(3 to "3 Words", 4 to "4 Words", 0 to "Full Line").forEach { (count, label) ->
+                val on = wordsPerScreen == count
+                LightToggleChip(label, on, Modifier.weight(1f)) {
+                    wordsPerScreen = count
+                    onConfig(config.copy(wordsPerScreen = count))
+                }
+            }
+        }
+        if (chunks.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                chunks.take(6).forEachIndexed { idx, c ->
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFFDE8EB))
+                            .border(1.dp, Color(0xFFFFC2CA), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text("${idx + 1}. $c", style = Type.Tiny.copy(color = Color(0xFF8C1125), fontWeight = FontWeight.SemiBold, fontSize = 10.sp))
+                    }
+                }
+            }
+        }
+
+        // Audio / Voiceover toggle (Text + Synced Audio!)
+        SectionTitle("Text + Audio Sync")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LightToggleChip("🔊 Voiceover Audio", voiceoverOn, Modifier.weight(1.2f)) { voiceoverOn = true }
+            LightToggleChip("Silent Timer", !voiceoverOn, Modifier.weight(1f)) { voiceoverOn = false }
+        }
+        if (voiceoverOn) {
+            val modelInfo = model?.let {
+                if (it.downloaded) "Voice ready offline"
+                else "One-time download · %.0f MB".format(it.sizeBytes.toLong() / 1_048_576.0)
+            } ?: "Loading voices..."
+            Text(
+                "$modelInfo · Kokoro works best for English/Roman text (for Hindi voice, use Audio→Video).",
+                style = Type.Tiny.copy(color = Color(0xFF6B5E5E), fontSize = 10.sp, lineHeight = 14.sp),
+            )
+            if (voiceList.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    voiceList.forEach { v ->
+                        val on = selectedVoiceId == v.id
+                        val niceName = v.name.split('_').last().replaceFirstChar { it.uppercase() }
+                        Box(
+                            Modifier
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (on) Color(0xFF1B1620) else Color.White)
+                                .border(1.dp, if (on) Color(0xFF1B1620) else Color(0xFFE5DCD1), RoundedCornerShape(10.dp))
+                                .clickable(enabled = ttsJob == null) { selectedVoiceId = v.id }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(niceName, style = Type.Tiny.copy(color = if (on) Color.White else Color(0xFF1B1620), fontWeight = FontWeight.Bold))
+                        }
+                    }
+                }
+            }
+        } else {
+            LightSlider("Duration per Screen", secondsPerLine, 1.2f..6.0f, "%.1fs".format(secondsPerLine)) {
+                secondsPerLine = it
+            }
+        }
+
+        // Video size: Reels 9:16 | Square 1:1 | YouTube 16:9
         SectionTitle("Video size")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Reels\n9:16", "Square\n1:1", "YouTube\n16:9").forEachIndexed { idx, label ->
@@ -1375,6 +1633,9 @@ private fun TextToVideoTab(
                             .clickable {
                                 onConfig(
                                     TypographyConfig.fromTheme(theme).copy(
+                                        align = "center",
+                                        wordReveal = false,
+                                        wordsPerScreen = wordsPerScreen,
                                         applyThemeBg = config.applyThemeBg,
                                         fullBackdrop = config.fullBackdrop,
                                         bigWordLayout = config.bigWordLayout,
@@ -1391,10 +1652,6 @@ private fun TextToVideoTab(
             }
         }
 
-        // Duration, Background & Replace options
-        LightSlider("Duration per Line", secondsPerLine, 1.5f..6.0f, "%.1fs".format(secondsPerLine)) {
-            secondsPerLine = it
-        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LightToggleChip("Theme BG", config.applyThemeBg, Modifier.weight(1f)) {
                 onConfig(config.copy(applyThemeBg = true, fullBackdrop = true))
@@ -1410,29 +1667,54 @@ private fun TextToVideoTab(
             }
         }
 
-        // Generate button
-        val dims = when (sizeMode) {
-            1 -> 1080 to 1080
-            2 -> 1920 to 1080
-            else -> 1080 to 1920
+        // TTS progress bar if active
+        ttsJob?.let { (label, fraction) ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("$label · ${(fraction * 100).toInt()}%", style = Type.Small.copy(color = Color(0xFFD61334), fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                    Text(
+                        "Cancel",
+                        style = Type.Tiny.copy(color = Color(0xFF1B1620), fontWeight = FontWeight.Bold),
+                        modifier = Modifier.clickable {
+                            runCatching { cancelSpeech() }
+                            ttsJob = null
+                            afterDownload = false
+                            onSetApplying(false)
+                        }.padding(4.dp),
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { fraction.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                    color = Color(0xFFD61334),
+                    trackColor = Color(0xFFE5DCD1),
+                )
+            }
         }
+
+        // Generate button
+        val busy = applying || ttsJob != null
+        val ready = chunks.isNotEmpty() && !busy
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(48.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(if (linesCount > 0 && !applying) Color(0xFFD61334) else Color(0xFFE5DCD1))
-                .clickable(enabled = linesCount > 0 && !applying) {
-                    onCreate(script, secondsPerLine, dims.first, dims.second, replaceExisting)
-                },
+                .background(if (ready) Color(0xFFD61334) else Color(0xFFE5DCD1))
+                .clickable(enabled = ready) { generateWithVoice() },
             contentAlignment = Alignment.Center,
         ) {
-            if (applying) {
+            if (busy) {
                 CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
             } else {
                 Text(
-                    if (linesCount > 0) "Next: Make $linesCount-Line Video →" else "Type lines above to create video",
-                    style = Type.BodyStrong.copy(color = if (linesCount > 0) Color.White else Color(0xFF8C7E7E), fontSize = 14.sp),
+                    when {
+                        chunks.isEmpty() -> "Type text above to create video"
+                        voiceoverOn && model != null && !model!!.downloaded -> "Download Voice & Make ${chunks.size}-Screen Video →"
+                        voiceoverOn -> "Make ${chunks.size}-Screen Video + Audio →"
+                        else -> "Make ${chunks.size}-Screen Video →"
+                    },
+                    style = Type.BodyStrong.copy(color = if (ready) Color.White else Color(0xFF8C7E7E), fontSize = 14.sp),
                 )
             }
         }
@@ -1554,46 +1836,46 @@ fun TypographyPreviewCard(
         val p = progress.value
         val animMod = Modifier.graphicsLayer {
             when (config.animation) {
-                "fade" -> alpha = p
-                "up" -> { alpha = p; translationY = (1f - p) * hPx * 0.14f }
+                "fade" -> alpha = (0.75f + 0.25f * p).coerceIn(0f, 1f)
+                "up" -> { alpha = (0.85f + 0.15f * p).coerceIn(0f, 1f); translationY = (1f - p) * hPx * 0.10f }
                 "pop" -> {
-                    alpha = (p * 2f).coerceIn(0f, 1f)
-                    val s = if (p < 0.7f) (p / 0.7f) * 1.12f else 1.12f - ((p - 0.7f) / 0.3f) * 0.12f
+                    alpha = 1f
+                    val s = if (p < 0.6f) 0.78f + (p / 0.6f) * 0.34f else 1.12f - ((p - 0.6f) / 0.4f) * 0.12f
                     scaleX = s; scaleY = s
                 }
                 "bounce" -> {
-                    alpha = (p * 2.5f).coerceIn(0f, 1f)
+                    alpha = 1f
                     val s = when {
-                        p < 0.4f -> (p / 0.4f) * 1.16f
-                        p < 0.65f -> 1.16f - ((p - 0.4f) / 0.25f) * 0.22f
-                        p < 0.85f -> 0.94f + ((p - 0.65f) / 0.2f) * 0.09f
-                        else -> 1.03f - ((p - 0.85f) / 0.15f) * 0.03f
+                        p < 0.35f -> 0.76f + (p / 0.35f) * 0.40f
+                        p < 0.60f -> 1.16f - ((p - 0.35f) / 0.25f) * 0.22f
+                        p < 0.82f -> 0.94f + ((p - 0.60f) / 0.22f) * 0.09f
+                        else -> 1.03f - ((p - 0.82f) / 0.18f) * 0.03f
                     }
                     scaleX = s; scaleY = s
                 }
-                "slide" -> { alpha = p; translationX = -(1f - p) * wPx * 0.45f }
-                "sweep" -> { alpha = p; translationX = -(1f - p) * wPx * 0.25f; val s = 0.88f + 0.12f * p; scaleX = s; scaleY = s }
-                "zoom" -> { alpha = p; val s = 1.65f - 0.65f * p; scaleX = s; scaleY = s }
-                "flip" -> { alpha = p; rotationX = (1f - p) * 90f }
+                "slide" -> { alpha = (0.85f + 0.15f * p).coerceIn(0f, 1f); translationX = -(1f - p) * wPx * 0.28f }
+                "sweep" -> { alpha = (0.85f + 0.15f * p).coerceIn(0f, 1f); translationX = -(1f - p) * wPx * 0.20f; val s = 0.90f + 0.10f * p; scaleX = s; scaleY = s }
+                "zoom" -> { alpha = (0.85f + 0.15f * p).coerceIn(0f, 1f); val s = 1.38f - 0.38f * p; scaleX = s; scaleY = s }
+                "flip" -> { alpha = 1f; rotationX = (1f - p) * 60f }
                 "drop" -> {
-                    alpha = p
-                    translationY = if (p < 0.7f) -(1f - p / 0.7f) * hPx * 0.35f else ((p - 0.7f) / 0.3f) * (1f - p) * hPx * 0.18f
+                    alpha = (0.85f + 0.15f * p).coerceIn(0f, 1f)
+                    translationY = if (p < 0.7f) -(1f - p / 0.7f) * hPx * 0.28f else ((p - 0.7f) / 0.3f) * (1f - p) * hPx * 0.14f
                 }
-                "spin" -> { alpha = p; rotationZ = -(1f - p) * 180f; val s = 0.30f + 0.70f * p; scaleX = s; scaleY = s }
+                "spin" -> { alpha = (0.85f + 0.15f * p).coerceIn(0f, 1f); rotationZ = -(1f - p) * 90f; val s = 0.68f + 0.32f * p; scaleX = s; scaleY = s }
                 "swing" -> {
-                    alpha = (p * 2f).coerceIn(0f, 1f)
-                    rotationZ = sin(p * Math.PI * 3.0).toFloat() * (1f - p) * 14f
+                    alpha = 1f
+                    rotationZ = sin(p * Math.PI * 3.0).toFloat() * (1f - p) * 10f
                 }
                 "wave" -> {
-                    alpha = (p * 2f).coerceIn(0f, 1f)
-                    translationY = sin(p * Math.PI * 2.5).toFloat() * (1f - p) * hPx * 0.08f
+                    alpha = 1f
+                    translationY = sin(p * Math.PI * 2.5).toFloat() * (1f - p) * hPx * 0.06f
                 }
-                "blur" -> { alpha = p; val s = 1.15f - 0.15f * p; scaleX = s; scaleY = s }
-                "write", "typing", "handwrite" -> { alpha = p }
+                "blur" -> { alpha = (0.80f + 0.20f * p).coerceIn(0f, 1f); val s = 1.15f - 0.15f * p; scaleX = s; scaleY = s }
+                "write", "typing", "handwrite" -> { alpha = 1f }
                 "heartbeat" -> {
-                    alpha = (p * 3f).coerceIn(0f, 1f)
+                    alpha = 1f
                     val s = when {
-                        p < 0.25f -> 0.92f + (p / 0.25f) * 0.22f
+                        p < 0.25f -> 0.94f + (p / 0.25f) * 0.20f
                         p < 0.45f -> 1.14f - ((p - 0.25f) / 0.2f) * 0.16f
                         p < 0.65f -> 0.98f + ((p - 0.45f) / 0.2f) * 0.14f
                         else -> 1.12f - ((p - 0.65f) / 0.35f) * 0.12f
@@ -1602,10 +1884,10 @@ fun TypographyPreviewCard(
                 }
                 "neon" -> {
                     alpha = when {
-                        p < 0.18f -> p / 0.18f
-                        p < 0.28f -> 0.25f
+                        p < 0.18f -> 0.80f + (p / 0.18f) * 0.20f
+                        p < 0.28f -> 0.55f
                         p < 0.42f -> 1f
-                        p < 0.52f -> 0.5f
+                        p < 0.52f -> 0.75f
                         else -> 1f
                     }
                 }
@@ -1638,6 +1920,7 @@ fun TypographyPreviewCard(
 
         Column(
             Modifier
+                .align(Alignment.Center)
                 .fillMaxWidth()
                 .padding(horizontal = if (cardW > 110f) 10.dp else 5.dp, vertical = 6.dp)
                 .then(animMod),
@@ -1651,6 +1934,7 @@ fun TypographyPreviewCard(
             if (line1.isNotBlank()) {
                 Text(
                     line1,
+                    modifier = Modifier.fillMaxWidth(),
                     style = baseStyle.copy(fontSize = smallSp, lineHeight = smallSp * 1.22f),
                     maxLines = 2,
                     softWrap = true,
@@ -1674,7 +1958,7 @@ fun TypographyPreviewCard(
                     "sticker" -> baseStyle.copy(fontSize = bigSp, lineHeight = bigSp * 1.15f, color = accentColor, fontWeight = FontWeight.Black)
                     else -> baseStyle.copy(fontSize = bigSp, lineHeight = bigSp * 1.15f, color = accentColor, fontWeight = FontWeight.ExtraBold)
                 }
-                Box(bigMod) {
+                Box(bigMod, contentAlignment = Alignment.Center) {
                     if (config.highlight == "sticker" || config.strokeWidth > 0.002f) {
                         Text(bigWord, style = bigStyle.copy(color = strokeColor, drawStyle = Stroke(width = 4f), shadow = null), maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
                     }
@@ -1684,6 +1968,7 @@ fun TypographyPreviewCard(
             if (line3.isNotBlank()) {
                 Text(
                     line3,
+                    modifier = Modifier.fillMaxWidth(),
                     style = baseStyle.copy(fontSize = smallSp, lineHeight = smallSp * 1.22f),
                     maxLines = 2,
                     softWrap = true,

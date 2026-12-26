@@ -104,7 +104,7 @@ val TYPOGRAPHY_THEMES: List<TypographyTheme> = listOf(
     TypographyTheme("Gulab Daali", "Love", "Rose branch on top · soft and romantic", "#fff5f7", "#fde2e8", "#4c1d2e", "#be123c", "DM Serif Display", 400, true, "up", "", "vine_rose", "", "", "center", "", "Tum", "Ho To"),
     TypographyTheme("Ishq Sitara", "Love", "Neon glow on black · words fly in", "#120c1f", "#05030a", "#ffffff", "#f472b6", "Archivo Black", 400, false, "zoom", "glow", "stars", "", "", "center", "Tum mere", "sitare", "ho"),
     TypographyTheme("Dil hi Dil", "Love", "Bubble pink · hearts round the key word", "#ffa3c2", "#ff7aa8", "#ffffff", "#881337", "Londrina Solid", 900, false, "pop", "", "none", "❤", "", "center", "", "Dil", "tumhara hai"),
-    TypographyTheme("Dil Se", "Love", "Love letter · left aligned · marker", "#faf5ef", "#f0e7db", "#1f2937", "#9d174d", "DM Serif Display", 400, true, "write", "box", "none", "", "", "left", "", "Dil", "se tumhara"),
+    TypographyTheme("Dil Se", "Love", "Love letter · centered · marker", "#faf5ef", "#f0e7db", "#1f2937", "#9d174d", "DM Serif Display", 400, true, "write", "box", "none", "", "", "center", "", "Dil", "se tumhara"),
     TypographyTheme("Kalam aur Raat", "Love", "Pen at night · words written by hand", "#1e1e26", "#0b0b0f", "#f8fafc", "#d4af37", "DM Serif Display", 400, true, "write", "", "none", "", "", "center", "Kuch", "baatein", "ankahi"),
     TypographyTheme("Kandeel", "Love", "Plain night blue · handwritten · light", "#0f172a", "#020617", "#f8fafc", "#fbbf24", "Pacifico", 400, false, "wave", "glow", "stars", "", "", "center", "Har raat", "tumhari", ""),
     TypographyTheme("Lavender", "Love", "Lavender bunch in corners · soft & dreamy", "#f5f3ff", "#e9e3ff", "#3b0764", "#7c3aed", "DM Serif Display", 400, true, "blur", "", "corner_lavender", "", "", "center", "", "Khwaab", ""),
@@ -151,7 +151,7 @@ val TYPOGRAPHY_THEMES: List<TypographyTheme> = listOf(
     // Business & Promo
     TypographyTheme("Offer Blast", "Business", "Sale yellow · red price box", "#fde047", "#eab308", "#111827", "#dc2626", "Anton", 400, false, "pop", "box", "none", "", "", "center", "AAJ", "50%", "OFF"),
     TypographyTheme("Brand Poster", "Business", "Clean white · bold blue word · poster", "#ffffff", "#f1f5f9", "#111827", "#2563eb", "Teko", 700, false, "slide", "", "none", "", "", "center", "", "आज", "से नया ऑफ़र"),
-    TypographyTheme("Corporate Blue", "Business", "Clean deck · left aligned · key word box", "#0b2545", "#040d1a", "#ffffff", "#0ea5e9", "Inter", 800, false, "slide", "box", "none", "", "", "left", "Aapka", "bharosa", "hamari taakat"),
+    TypographyTheme("Corporate Blue", "Business", "Clean deck · centered · key word box", "#0b2545", "#040d1a", "#ffffff", "#0ea5e9", "Inter", 800, false, "slide", "box", "none", "", "", "center", "Aapka", "bharosa", "hamari taakat"),
     TypographyTheme("Dukaan Desi", "Business", "Desi shop board · warm cream", "#f7edd7", "#e8d5b0", "#431407", "#c2410c", "Abril Fatface", 400, false, "pop", "", "none", "", "", "center", "", "Shuddh", "DESI GHEE"),
     TypographyTheme("Filmi Poster", "Business", "Old film poster · thick outline · bold", "#164e63", "#082f49", "#f8fafc", "#ef4444", "Bangers", 400, false, "zoom", "sticker", "none", "", "#000000", "center", "", "Mohabbat", "Zindabad"),
 )
@@ -189,7 +189,8 @@ data class TypographyConfig(
     val applyThemeBg: Boolean = true,
     val fullBackdrop: Boolean = true,
     val bigWordLayout: Boolean = true,
-    val wordReveal: Boolean = true,
+    val wordReveal: Boolean = false,
+    val wordsPerScreen: Int = 4, // 0 = full line, 3 = 3 words max, 4 = 4 words max
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("themeName", themeName)
@@ -222,6 +223,7 @@ data class TypographyConfig(
         .put("fullBackdrop", fullBackdrop)
         .put("bigWordLayout", bigWordLayout)
         .put("wordReveal", wordReveal)
+        .put("wordsPerScreen", wordsPerScreen)
 
     companion object {
         fun fromTheme(t: TypographyTheme): TypographyConfig = TypographyConfig(
@@ -233,7 +235,7 @@ data class TypographyConfig(
             fontFamily = t.fontFamily,
             fontWeight = t.fontWeight,
             italic = t.italic,
-            align = t.align,
+            align = "center",
             animation = t.animation,
             highlight = t.highlight,
             artStyle = t.artStyle,
@@ -242,7 +244,8 @@ data class TypographyConfig(
             strokeColor = t.strokeColor.ifBlank { "#000000" },
             shadow = t.highlight.isEmpty() && isDarkHex(t.bg2),
             plateColor = if (t.highlight == "box") t.accentColor else "",
-            wordReveal = t.animation == "write",
+            wordReveal = false,
+            wordsPerScreen = 4,
         )
 
         fun fromJson(json: JSONObject): TypographyConfig = TypographyConfig(
@@ -275,7 +278,8 @@ data class TypographyConfig(
             applyThemeBg = json.optBoolean("applyThemeBg", true),
             fullBackdrop = json.optBoolean("fullBackdrop", true),
             bigWordLayout = json.optBoolean("bigWordLayout", true),
-            wordReveal = json.optBoolean("wordReveal", true),
+            wordReveal = json.optBoolean("wordReveal", false),
+            wordsPerScreen = json.optInt("wordsPerScreen", 4),
         )
     }
 }
@@ -337,7 +341,36 @@ private fun ensureTypographyFontInProject(context: Context, vm: EditorViewModel,
     }.getOrDefault(family)
 }
 
-/** Splits a caption into (line1, bigWord, line3) for kinetic typography layout. */
+/**
+ * Splits [raw] into balanced chunks of at most [maxWords] words (typically 3–4 words per screen).
+ * Keeps explicit newlines as separate groups, and balances remainders (e.g., 6 words with max 4 -> 3 + 3, not 4 + 2).
+ */
+fun splitIntoWordChunks(raw: String, maxWords: Int = 4): List<String> {
+    val lines = raw.replace("\r", "").lines().map { it.trim() }.filter { it.isNotEmpty() }
+    if (maxWords <= 0) return lines
+    val max = maxWords.coerceIn(1, 12)
+    val result = mutableListOf<String>()
+    for (line in lines) {
+        val words = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) continue
+        if (words.size <= max) {
+            result += words.joinToString(" ")
+        } else {
+            val chunks = kotlin.math.ceil(words.size.toDouble() / max).toInt()
+            val base = words.size / chunks
+            val extra = words.size % chunks
+            var idx = 0
+            for (c in 0 until chunks) {
+                val take = base + if (c < extra) 1 else 0
+                result += words.subList(idx, idx + take).joinToString(" ")
+                idx += take
+            }
+        }
+    }
+    return result
+}
+
+/** Splits a caption into (line1, bigWord, line3) for centered kinetic typography layout. */
 fun splitThreeLines(raw: String): Triple<String, String, String> {
     val existingLines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
     if (existingLines.size >= 3) {
@@ -352,6 +385,7 @@ fun splitThreeLines(raw: String): Triple<String, String, String> {
         1 -> Triple("", words[0], "")
         2 -> Triple(words[0], words[1], "")
         3 -> Triple(words[0], words[1], words[2])
+        4 -> Triple(words[0] + " " + words[1], words[2], words[3])
         else -> {
             val mid = words.size / 2
             Triple(words.take(mid).joinToString(" "), words[mid], words.drop(mid + 1).joinToString(" "))
@@ -398,84 +432,84 @@ private fun renderThemeBackdropPng(vm: EditorViewModel, config: TypographyConfig
 private fun packColorForEffect(hex: String): Double =
     runCatching { ((AndroidColor.parseColor(hex).toLong() and 0xFFFFFF) shl 8 or 0xFF).toDouble() }.getOrDefault(0xFFFFFFFF.toDouble())
 
-/** Animation keyframes for a single caption clip matching all 14 typography animations. */
+/** Animation keyframes for a single caption clip matching all 18 typography animations. Opacity is immediately high so text syncs cleanly with audio. */
 private fun typographyAnimKeys(anim: String, baseScale: Double = 1.0, baseX: Double = 0.0, baseY: Double = 0.0, baseRot: Double = 0.0, baseOp: Double = 1.0): List<Triple<String, Double, Double>> =
     when (anim) {
-        "fade" -> listOf(Triple("opacity", 0.0, 0.0), Triple("opacity", 0.35, baseOp))
+        "fade" -> listOf(Triple("opacity", 0.0, baseOp * 0.72), Triple("opacity", 0.12, baseOp))
         "up" -> listOf(
-            Triple("offsetY", 0.0, baseY + 0.16), Triple("offsetY", 0.42, baseY),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.28, baseOp),
+            Triple("offsetY", 0.0, baseY + 0.10), Triple("offsetY", 0.28, baseY),
+            Triple("opacity", 0.0, baseOp * 0.85), Triple("opacity", 0.08, baseOp),
         )
         "pop" -> listOf(
-            Triple("scale", 0.0, baseScale * 0.2), Triple("scale", 0.28, baseScale * 1.18), Triple("scale", 0.45, baseScale),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.18, baseOp),
+            Triple("scale", 0.0, baseScale * 0.78), Triple("scale", 0.18, baseScale * 1.14), Triple("scale", 0.34, baseScale),
+            Triple("opacity", 0.0, baseOp), Triple("opacity", 0.10, baseOp),
         )
         "bounce" -> listOf(
-            Triple("scale", 0.0, baseScale * 0.1), Triple("scale", 0.25, baseScale * 1.24),
-            Triple("scale", 0.38, baseScale * 0.90), Triple("scale", 0.52, baseScale * 1.06), Triple("scale", 0.66, baseScale),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.15, baseOp),
+            Triple("scale", 0.0, baseScale * 0.75), Triple("scale", 0.20, baseScale * 1.18),
+            Triple("scale", 0.34, baseScale * 0.92), Triple("scale", 0.48, baseScale * 1.05), Triple("scale", 0.62, baseScale),
+            Triple("opacity", 0.0, baseOp), Triple("opacity", 0.10, baseOp),
         )
         "slide" -> listOf(
-            Triple("offsetX", 0.0, baseX - 0.8), Triple("offsetX", 0.40, baseX),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.24, baseOp),
+            Triple("offsetX", 0.0, baseX - 0.32), Triple("offsetX", 0.28, baseX),
+            Triple("opacity", 0.0, baseOp * 0.85), Triple("opacity", 0.08, baseOp),
         )
         "sweep" -> listOf(
-            Triple("offsetX", 0.0, baseX - 0.45), Triple("offsetX", 0.45, baseX),
-            Triple("scale", 0.0, baseScale * 0.86), Triple("scale", 0.45, baseScale),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.30, baseOp),
+            Triple("offsetX", 0.0, baseX - 0.24), Triple("offsetX", 0.30, baseX),
+            Triple("scale", 0.0, baseScale * 0.90), Triple("scale", 0.30, baseScale),
+            Triple("opacity", 0.0, baseOp * 0.85), Triple("opacity", 0.08, baseOp),
         )
         "zoom" -> listOf(
-            Triple("scale", 0.0, baseScale * 1.9), Triple("scale", 0.42, baseScale),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.24, baseOp),
+            Triple("scale", 0.0, baseScale * 1.38), Triple("scale", 0.28, baseScale),
+            Triple("opacity", 0.0, baseOp * 0.85), Triple("opacity", 0.08, baseOp),
         )
         "flip" -> listOf(
-            Triple("scale", 0.0, baseScale * 0.1), Triple("scale", 0.3, baseScale * 1.08), Triple("scale", 0.46, baseScale),
-            Triple("rotation", 0.0, baseRot - 12.0), Triple("rotation", 0.42, baseRot),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.22, baseOp),
+            Triple("scale", 0.0, baseScale * 0.70), Triple("scale", 0.22, baseScale * 1.08), Triple("scale", 0.38, baseScale),
+            Triple("rotation", 0.0, baseRot - 8.0), Triple("rotation", 0.32, baseRot),
+            Triple("opacity", 0.0, baseOp), Triple("opacity", 0.08, baseOp),
         )
         "drop" -> listOf(
-            Triple("offsetY", 0.0, baseY - 0.75), Triple("offsetY", 0.32, baseY + 0.05), Triple("offsetY", 0.46, baseY),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.20, baseOp),
+            Triple("offsetY", 0.0, baseY - 0.35), Triple("offsetY", 0.24, baseY + 0.04), Triple("offsetY", 0.38, baseY),
+            Triple("opacity", 0.0, baseOp * 0.85), Triple("opacity", 0.08, baseOp),
         )
         "spin" -> listOf(
-            Triple("rotation", 0.0, baseRot - 180.0), Triple("rotation", 0.48, baseRot),
-            Triple("scale", 0.0, baseScale * 0.25), Triple("scale", 0.48, baseScale),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.24, baseOp),
+            Triple("rotation", 0.0, baseRot - 90.0), Triple("rotation", 0.34, baseRot),
+            Triple("scale", 0.0, baseScale * 0.68), Triple("scale", 0.34, baseScale),
+            Triple("opacity", 0.0, baseOp * 0.85), Triple("opacity", 0.08, baseOp),
         )
         "swing" -> listOf(
-            Triple("rotation", 0.0, baseRot - 14.0), Triple("rotation", 0.28, baseRot + 9.0),
-            Triple("rotation", 0.48, baseRot - 4.0), Triple("rotation", 0.65, baseRot),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.24, baseOp),
+            Triple("rotation", 0.0, baseRot - 10.0), Triple("rotation", 0.24, baseRot + 7.0),
+            Triple("rotation", 0.42, baseRot - 3.0), Triple("rotation", 0.60, baseRot),
+            Triple("opacity", 0.0, baseOp), Triple("opacity", 0.08, baseOp),
         )
         "wave" -> listOf(
-            Triple("offsetY", 0.0, baseY + 0.08), Triple("offsetY", 0.28, baseY - 0.04),
-            Triple("offsetY", 0.50, baseY + 0.015), Triple("offsetY", 0.68, baseY),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.25, baseOp),
+            Triple("offsetY", 0.0, baseY + 0.06), Triple("offsetY", 0.24, baseY - 0.03),
+            Triple("offsetY", 0.46, baseY + 0.015), Triple("offsetY", 0.64, baseY),
+            Triple("opacity", 0.0, baseOp), Triple("opacity", 0.08, baseOp),
         )
         "blur" -> listOf(
-            Triple("scale", 0.0, baseScale * 1.24), Triple("scale", 0.45, baseScale),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.40, baseOp),
+            Triple("scale", 0.0, baseScale * 1.16), Triple("scale", 0.32, baseScale),
+            Triple("opacity", 0.0, baseOp * 0.78), Triple("opacity", 0.12, baseOp),
         )
         "write", "typing", "handwrite" -> listOf(
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.22, baseOp),
+            Triple("opacity", 0.0, baseOp), Triple("opacity", 0.08, baseOp),
         )
         "heartbeat" -> listOf(
-            Triple("scale", 0.0, baseScale * 0.9),
-            Triple("scale", 0.18, baseScale * 1.18),
-            Triple("scale", 0.34, baseScale * 0.96),
-            Triple("scale", 0.50, baseScale * 1.14),
-            Triple("scale", 0.72, baseScale),
-            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.16, baseOp),
+            Triple("scale", 0.0, baseScale * 0.94),
+            Triple("scale", 0.16, baseScale * 1.15),
+            Triple("scale", 0.32, baseScale * 0.97),
+            Triple("scale", 0.48, baseScale * 1.12),
+            Triple("scale", 0.68, baseScale),
+            Triple("opacity", 0.0, baseOp), Triple("opacity", 0.08, baseOp),
         )
         "neon" -> listOf(
-            Triple("opacity", 0.0, 0.0),
-            Triple("opacity", 0.12, baseOp),
-            Triple("opacity", 0.20, baseOp * 0.25),
-            Triple("opacity", 0.32, baseOp),
-            Triple("opacity", 0.40, baseOp * 0.5),
-            Triple("opacity", 0.52, baseOp),
+            Triple("opacity", 0.0, baseOp * 0.80),
+            Triple("opacity", 0.10, baseOp),
+            Triple("opacity", 0.18, baseOp * 0.55),
+            Triple("opacity", 0.28, baseOp),
+            Triple("opacity", 0.36, baseOp * 0.75),
+            Triple("opacity", 0.46, baseOp),
         )
-        else -> listOf(Triple("opacity", 0.0, 0.0), Triple("opacity", 0.35, baseOp))
+        else -> listOf(Triple("opacity", 0.0, baseOp * 0.85), Triple("opacity", 0.10, baseOp))
     }
 
 /** All caption clip IDs on the timeline (or empty if none yet). */
@@ -507,8 +541,95 @@ suspend fun removeTypographyBackground(vm: EditorViewModel): Result<String> = wi
 }
 
 /**
+ * Splits any caption clip on the timeline with more than [maxWords] words into short balanced
+ * 3–4 word chunks, dividing its original [startUs, startUs + durationUs] span proportionally
+ * by character length so captions remain tightly synced with spoken audio.
+ */
+suspend fun splitCaptionsIntoShortChunks(
+    vm: EditorViewModel,
+    maxWords: Int = 4,
+): Result<Int> = withContext(Threads.commands) {
+    runCatching {
+        val session = vm.session ?: return@runCatching 0
+        if (maxWords <= 0) return@runCatching 0
+        val currentIds = runCatching {
+            session.extra("capcraftCaptions")?.takeIf { it.isNotBlank() }?.let(::JSONArray)
+        }.getOrNull()?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }.orEmpty()
+        if (currentIds.isEmpty()) return@runCatching 0
+
+        val allClips = session.view().rows.flatMap { it.clips }.associateBy { it.id }
+        val newCaptionIds = mutableListOf<String>()
+        val toDelete = mutableListOf<String>()
+        var splitCount = 0
+
+        for (clipId in currentIds) {
+            val clip = allClips[clipId] ?: continue
+            val clipJson = runCatching { JSONObject(clip.json) }.getOrNull() ?: continue
+            val oldText = clipJson.optJSONObject("text") ?: continue
+            val rawContent = oldText.optString("content").replace("\r", " ").replace("\n", " ").trim()
+            val words = rawContent.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (words.size <= maxWords) {
+                newCaptionIds += clipId
+                continue
+            }
+
+            val chunks = splitIntoWordChunks(rawContent, maxWords)
+            if (chunks.size <= 1) {
+                newCaptionIds += clipId
+                continue
+            }
+
+            val totalChars = chunks.sumOf { it.replace(Regex("\\s+"), "").length.coerceAtLeast(1) }.toDouble()
+            val totalDurUs = clip.durationUs.coerceAtLeast(chunks.size * 200_000L)
+            var cursorUs = clip.startUs
+            val endLimitUs = clip.startUs + totalDurUs
+
+            val createdForThis = mutableListOf<String>()
+            chunks.forEachIndexed { idx, chunk ->
+                val chunkChars = chunk.replace(Regex("\\s+"), "").length.coerceAtLeast(1).toDouble()
+                val chunkDurUs = if (idx == chunks.lastIndex) {
+                    (endLimitUs - cursorUs).coerceAtLeast(200_000L)
+                } else {
+                    (totalDurUs * (chunkChars / totalChars)).toLong().coerceAtLeast(200_000L)
+                }
+                val chunkText = JSONObject(oldText.toString())
+                    .put("content", chunk)
+                    .put("runs", JSONArray())
+                    .put("align", "center")
+                val added = session.addText(cursorUs, chunkDurUs, chunkText.toString())
+                if (added.createdId.isNotEmpty()) {
+                    createdForThis += added.createdId
+                }
+                cursorUs += chunkDurUs
+            }
+
+            if (createdForThis.isNotEmpty()) {
+                newCaptionIds.addAll(createdForThis)
+                toDelete += clipId
+                splitCount++
+            } else {
+                newCaptionIds += clipId
+            }
+        }
+
+        if (toDelete.isNotEmpty()) {
+            runCatching { session.delete(toDelete) }
+            val idsJson = JSONArray()
+            newCaptionIds.forEach(idsJson::put)
+            val updated = session.applyBatch(
+                JSONArray()
+                    .put(JSONObject().put("op", "setTimelineExtra").put("key", "capcraftCaptions").put("value", idsJson))
+                    .toString(),
+            )
+            withContext(Dispatchers.Main) { vm.applyView(updated) }
+        }
+        splitCount
+    }
+}
+
+/**
  * Generates a full multi-clip kinetic typography video from a multi-line [script],
- * applying [config] (theme, font, colors, animation, optional backdrop or transparent over main video).
+ * chunked into [wordsPerScreen] (default 3–4 words per screen), centered, and showing all words simultaneously.
  */
 suspend fun createTypographyVideoFromScript(
     context: Context,
@@ -518,9 +639,10 @@ suspend fun createTypographyVideoFromScript(
     config: TypographyConfig,
     vertical: Boolean,
     replaceExisting: Boolean,
+    wordsPerScreen: Int = config.wordsPerScreen,
 ): Result<String> = withContext(Threads.commands) {
     runCatching {
-        val lines = script.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val lines = splitIntoWordChunks(script, wordsPerScreen)
         require(lines.isNotEmpty()) { "Enter at least one line of text" }
         val session = vm.session ?: error("No open project")
         val resolvedFamily = ensureTypographyFontInProject(context, vm, config.fontFamily)
@@ -551,6 +673,7 @@ suspend fun createTypographyVideoFromScript(
                 .put("fontSize", config.fontSize.toDouble())
                 .put("fontWeight", config.fontWeight)
                 .put("color", config.textColor)
+                .put("align", "center")
             val v = session.addText(cursorUs, durUs, style.toString())
             if (v.createdId.isNotEmpty()) {
                 createdIds += v.createdId
@@ -568,8 +691,18 @@ suspend fun createTypographyVideoFromScript(
         )
         withContext(Dispatchers.Main) { vm.applyView(updated) }
 
-        applyTypographyTheme(context, vm, config.copy(fontFamily = resolvedFamily), createSampleIfEmpty = false).getOrThrow()
-        "Created ${createdIds.size}-line typography video (${config.themeName})"
+        applyTypographyTheme(
+            context,
+            vm,
+            config.copy(
+                fontFamily = resolvedFamily,
+                align = "center",
+                wordReveal = false,
+                wordsPerScreen = wordsPerScreen,
+            ),
+            createSampleIfEmpty = false,
+        ).getOrThrow()
+        "Created ${createdIds.size}-screen typography video (${config.themeName})"
     }
 }
 
@@ -862,7 +995,9 @@ suspend fun applyTypographyTheme(
                 val pid = link.optString("id")
                 if (pid in TYPO_STYLE_ORDER) styleMap[pid] = link else restEffects.put(link)
             }
-            if (config.wordReveal || config.animation in setOf("write", "typing", "handwrite")) {
+            // Only reveal words sequentially if user explicitly turns ON Word Reveal.
+            // Default is OFF so full text and all words show at the exact same time with the audio.
+            if (config.wordReveal) {
                 styleMap[PKG_WORDS] = JSONObject().put("id", PKG_WORDS).put(
                     "params",
                     JSONObject().put("span", 0.55).put("karaoke", 0),
