@@ -136,7 +136,7 @@ fun CaptionTemplatesPanel(vm: EditorViewModel) {
                     .clickable { vm.panel = io.github.artcraftandroid.capcraft.ui.editor.Panel.Typography(0) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Typography Studio — 30 Themes, Fonts & Edit All", style = Type.Small.copy(color = Color.White, fontWeight = FontWeight.Bold))
+                Text("Typography Studio — ${TYPOGRAPHY_THEMES.size} Themes, Fonts & Edit Words", style = Type.Small.copy(color = Color.White, fontWeight = FontWeight.Bold))
             }
             CAPTION_LOOKS.chunked(4).forEachIndexed { row, looks ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -184,6 +184,8 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
     var replace by remember { mutableStateOf(true) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val typoFonts = rememberTypographyFonts(context)
+    val bundledFaces = rememberFontFaces().toMap()
+    val allTypoFonts = remember(typoFonts, bundledFaces) { bundledFaces + typoFonts }
 
     LaunchedEffect(refresh) {
         models = withContext(Threads.thumbnails) {
@@ -340,7 +342,7 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
                     Spacer(Modifier.width(10.dp))
                     Text("Typography theme", style = Type.Body.copy(fontSize = 15.sp, color = Palette.Text), modifier = Modifier.weight(1f))
                     Text(
-                        "All 30 →",
+                        "All ${TYPOGRAPHY_THEMES.size} →",
                         style = Type.Small.copy(color = Palette.Accent, fontWeight = FontWeight.Bold),
                         modifier = Modifier.clickable { vm.panel = io.github.artcraftandroid.capcraft.ui.editor.Panel.Typography(0) }.padding(horizontal = 6.dp, vertical = 4.dp),
                     )
@@ -349,8 +351,8 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // Quick-pick featured themes from mr-haque-style-store
-                    TYPOGRAPHY_THEMES.take(10).forEach { theme ->
+                    // Quick-pick diverse themes showing unique fonts & procedural artwork
+                    TYPOGRAPHY_THEMES.take(14).forEach { theme ->
                         val on = typoTheme?.name == theme.name
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             TypographyPreviewCard(
@@ -358,7 +360,7 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
                                 line1 = theme.line1,
                                 bigWord = theme.bigWord,
                                 line3 = theme.line3,
-                                fontFamily = typoFonts[theme.fontFamily],
+                                fontFamily = allTypoFonts[theme.fontFamily],
                                 replayKey = 0,
                                 animated = false,
                                 modifier = Modifier

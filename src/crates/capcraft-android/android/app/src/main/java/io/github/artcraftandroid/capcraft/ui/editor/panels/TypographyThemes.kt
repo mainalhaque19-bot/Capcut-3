@@ -4,9 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -35,7 +32,7 @@ private const val PKG_GLOW = "capcraft.text-glow"
 private const val PKG_SHADOW = "capcraft.text-shadow"
 private val TYPO_STYLE_ORDER = listOf(PKG_WORDS, PKG_CURVE, PKG_OUTLINE, PKG_GLOW, PKG_SHADOW)
 
-/** One bundled Google Font from assets/typography_fonts/. */
+/** One bundled Devanagari Google Font from assets/typography_fonts/. */
 data class TypographyFont(
     val family: String,
     val assetFile: String,
@@ -51,62 +48,111 @@ val TYPOGRAPHY_FONTS = listOf(
     TypographyFont("Yatra One", "YatraOne-Regular.ttf", 400),
 )
 
-val TYPOGRAPHY_ANIMATIONS = listOf("fade", "up", "pop", "slide", "zoom", "flip", "drop", "spin", "blur", "write")
-val TYPOGRAPHY_HIGHLIGHTS = listOf("" to "None", "box" to "Box", "glow" to "Glow", "grad" to "Gradient")
-val TYPOGRAPHY_DECORS = listOf("", "❤", "🌸", "✦", "🌼", "·", "╷", "💔", "•", "🪷", "🌺", "🎉", "🍬", "🪔", "🟡", "🌙", "🎊")
+val TYPOGRAPHY_ANIMATIONS = listOf(
+    "fade", "up", "pop", "slide", "zoom", "flip", "drop", "spin", "blur", "write",
+    "bounce", "wave", "swing", "sweep",
+)
+val TYPOGRAPHY_HIGHLIGHTS = listOf(
+    "" to "None",
+    "box" to "Box",
+    "glow" to "Glow",
+    "grad" to "Gradient",
+    "sticker" to "Sticker",
+    "underline" to "Underline",
+)
+val TYPOGRAPHY_DECORS = listOf("", "❤", "🌸", "✦", "🌼", "·", "💔", "🪷", "🌺", "🎉", "🪔", "🌙", "🎊", "✨", "🔥", "💫")
 
-/** A single kinetic typography theme mirroring mr-haque-style-store-73ap9v.html. */
+/** A single kinetic typography theme mirroring all 10 attached Style Store & Editor screenshots. */
 data class TypographyTheme(
     val name: String,
     val category: String,
+    val description: String,
     val bg1: String,
     val bg2: String,
     val textColor: String,
     val accentColor: String,
-    val fontIndex: Int,
-    val animation: String,
-    val highlight: String, // "", "box", "glow", "grad"
-    val decor: String,
+    val fontFamily: String,
+    val fontWeight: Int = 700,
+    val italic: Boolean = false,
+    val animation: String = "fade",
+    val highlight: String = "", // "", "box", "glow", "grad", "sticker", "underline"
+    val artStyle: String = "none",
+    val decor: String = "",
+    val strokeColor: String = "",
+    val align: String = "center",
     val line1: String,
     val bigWord: String,
-    val line3: String,
-) {
-    val font: TypographyFont get() = TYPOGRAPHY_FONTS[fontIndex.coerceIn(0, TYPOGRAPHY_FONTS.lastIndex)]
-    val fontFamily: String get() = font.family
-}
+    val line3: String = "",
+)
 
-/** Exact 30 themes from the user's mr-haque-style-store HTML. */
+/** 46 visually diverse themes featuring unique fonts, italic/bold styles, procedural artwork, and animations. */
 val TYPOGRAPHY_THEMES: List<TypographyTheme> = listOf(
-    TypographyTheme("Dil Dhadkan", "Love", "#ff9bb8", "#ffd0dc", "#ffffff", "#7a0c35", 3, "pop", "", "❤", "मेरा", "दिल", "तुम्हारा है"),
-    TypographyTheme("Gulabi Khat", "Love", "#fff0f3", "#ffd9e2", "#5a2035", "#c2185b", 2, "write", "box", "🌸", "प्यार भरा", "पैग़ाम", "तेरे नाम"),
-    TypographyTheme("Sham e Ishq", "Love", "#4a0d2a", "#1b0311", "#ffd9e8", "#ff7aa8", 1, "blur", "glow", "❤", "तुमसे ही", "इश्क़", "शुरू हुआ"),
-    TypographyTheme("Chandni", "Love", "#16285a", "#050b1f", "#dfe8ff", "#ffe9a3", 5, "fade", "glow", "✦", "चाँद सा", "चेहरा", "तेरा"),
-    TypographyTheme("Mehendi", "Shaadi", "#6d0f22", "#3c0510", "#fbe6c2", "#f0c25a", 1, "zoom", "grad", "🌼", "शुभ", "विवाह", "आपको बधाई"),
-    TypographyTheme("Baraat Night", "Shaadi", "#3d1466", "#14042b", "#ffffff", "#ffcf4d", 4, "drop", "grad", "✦", "आज मेरे", "यार की", "शादी है"),
-    TypographyTheme("Haldi", "Shaadi", "#ffd54a", "#f6a609", "#5b2a00", "#b3360b", 5, "spin", "", "🌼", "रस्म", "हल्दी", "की"),
-    TypographyTheme("Saat Vachan", "Shaadi", "#fff8ec", "#f7e6c8", "#5c1a1a", "#9b111e", 1, "up", "box", "", "जन्मों का", "बंधन", "हमारा"),
-    TypographyTheme("Tanha", "Sad", "#27313f", "#0c1016", "#aebccc", "#e6eef7", 2, "fade", "", "·", "बहुत", "तन्हा", "हूँ मैं"),
-    TypographyTheme("Baarish", "Sad", "#1d4260", "#07151f", "#d5ecff", "#7fd0ff", 3, "drop", "glow", "╷", "बारिश में", "तेरी", "याद"),
-    TypographyTheme("Toota Dil", "Sad", "#171717", "#000000", "#dddddd", "#e5383b", 4, "zoom", "", "💔", "फिर से", "टूट", "गया"),
-    TypographyTheme("Khamoshi", "Sad", "#d9d4cc", "#a9a299", "#33302c", "#5a4632", 2, "write", "", "", "कुछ बातें", "अनकही", "रह गईं"),
-    TypographyTheme("Josh", "Motivation", "#3b1102", "#0d0300", "#ffe9d6", "#ff7a1a", 4, "zoom", "grad", "•", "अंदर की", "आग", "जगाओ"),
-    TypographyTheme("Mehnat", "Motivation", "#12404f", "#04141a", "#e8f6f8", "#ffc933", 0, "slide", "", "", "सिर्फ़", "मेहनत", "बोलती है"),
-    TypographyTheme("Udaan", "Motivation", "#bfe3ff", "#f2f9ff", "#0d2b52", "#0b5ed7", 3, "up", "", "✦", "ऊँची", "उड़ान", "भरो"),
-    TypographyTheme("Jeet", "Motivation", "#111111", "#222222", "#ffffff", "#c6f135", 4, "slide", "box", "", "हार के आगे", "जीत", "है"),
-    TypographyTheme("Shivay", "Bhakti", "#ffb347", "#c96a12", "#3d1500", "#7a0b00", 5, "blur", "", "✦", "ॐ नमः", "शिवाय", "हर हर महादेव"),
-    TypographyTheme("Krishna", "Bhakti", "#fffaf0", "#e8f0ff", "#1f2a5c", "#1d4ed8", 1, "flip", "", "🪷", "जय श्री", "कृष्णा", "राधे राधे"),
-    TypographyTheme("Mata Rani", "Bhakti", "#b3121f", "#5c050c", "#ffe9c4", "#ffd166", 5, "zoom", "grad", "🌺", "जय", "माता", "दी"),
-    TypographyTheme("Ram Darbar", "Bhakti", "#ff8a1f", "#a83a00", "#ffffff", "#fff1a8", 1, "up", "glow", "🌼", "जय", "श्री राम", ""),
-    TypographyTheme("Janamdin", "Birthday", "#ff8a3d", "#c2410c", "#ffffff", "#fff06a", 3, "pop", "", "🎉", "जन्मदिन", "मुबारक", "हो"),
-    TypographyTheme("Candy Cake", "Birthday", "#ffe3f1", "#ffc4e1", "#4b1d5e", "#e0338a", 3, "drop", "box", "🍬", "आज है", "आपका", "दिन"),
-    TypographyTheme("Neon Party", "Birthday", "#1a0b36", "#05010f", "#9ffcff", "#ff4fd8", 4, "flip", "glow", "✦", "HAPPY", "BIRTHDAY", "DOST"),
-    TypographyTheme("Diwali", "Festival", "#2a0a4a", "#0c0118", "#ffe6b0", "#ffb627", 1, "blur", "glow", "🪔", "शुभ", "दीपावली", ""),
-    TypographyTheme("Holi Rang", "Festival", "#ffffff", "#fdf0ff", "#3a1a5c", "#e6007e", 3, "spin", "grad", "🟡", "बुरा ना मानो", "होली", "है"),
-    TypographyTheme("Eid Chand", "Festival", "#0b3b3a", "#021716", "#e8fff6", "#f3d27a", 1, "fade", "glow", "🌙", "ईद", "मुबारक", ""),
-    TypographyTheme("Offer Blast", "Business", "#ffe44d", "#f2c200", "#111111", "#d60000", 4, "pop", "box", "", "आज", "50% OFF", "सिर्फ़ आज"),
-    TypographyTheme("Corporate", "Business", "#0b2545", "#061426", "#ffffff", "#4cc9f0", 0, "slide", "box", "", "आपका", "भरोसा", "हमारी ताक़त"),
-    TypographyTheme("Grand Opening", "Business", "#faf5ff", "#eadcff", "#2e1a47", "#6a1b9a", 1, "up", "", "🎊", "भव्य", "शुभारंभ", "आप आमंत्रित हैं"),
-    TypographyTheme("Saada", "Simple", "#ffffff", "#f3f3f3", "#111111", "#d62828", 0, "fade", "", "", "बस", "इतना", "ही"),
+    // Motivation & Bold
+    TypographyTheme("Aag", "Motivation", "Fire letters · embers rising", "#3a1404", "#0d0401", "#ffe9d6", "#ff7a1a", "Anton", 400, false, "zoom", "grad", "embers", "", "", "center", "", "ANDAR", "KI AAG JAGAO"),
+    TypographyTheme("Jeet", "Motivation", "Black and red box · bars · hard cuts", "#141414", "#080808", "#ffffff", "#e11d2a", "Bebas Neue", 400, false, "slide", "box", "none", "", "", "center", "", "HAAR", "MAT MAAN"),
+    TypographyTheme("Josh", "Motivation", "Bright teal · sticker letters · energetic", "#00b4b6", "#008f91", "#ffffff", "#ffe033", "Archivo Black", 400, false, "bounce", "sticker", "none", "", "#111111", "center", "", "Rukna", "nahi hai"),
+    TypographyTheme("Gehra", "Motivation", "Deep gradient · night blue to purple", "#312e81", "#1e1b4b", "#e0e7ff", "#60a5fa", "Inter", 800, false, "up", "", "none", "", "", "center", "", "Sapne", "bade hain"),
+    TypographyTheme("Aasmaan", "Motivation", "Light sky gradient · calm", "#eef6ff", "#c7e0ff", "#1e293b", "#1d4ed8", "DM Serif Display", 400, true, "wave", "", "none", "", "", "center", "", "Naya", "din"),
+    TypographyTheme("Halka Rang", "Simple", "Soft pastel · dark words", "#ffe9dc", "#ffd6c2", "#2b2118", "#e85d04", "Montserrat", 900, false, "fade", "", "none", "", "", "center", "", "Aaj", "ka din"),
+    TypographyTheme("Ek Rang", "Simple", "One bold colour · white words", "#2563eb", "#1d4ed8", "#ffffff", "#fde047", "Space Grotesk", 700, false, "pop", "", "none", "", "", "center", "Ek", "baat", "suno"),
+    TypographyTheme("Saada", "Simple", "Minimal ivory · crisp typography", "#ffffff", "#f1f5f9", "#111827", "#dc2626", "Poppins", 700, false, "fade", "", "none", "", "", "center", "बस", "इतना", "ही"),
+
+    // Love & Romantic
+    TypographyTheme("Mohabbat", "Love", "Old film · sepia · grain and black bars", "#4b3523", "#1c130b", "#f3e3c6", "#c69c53", "DM Serif Display", 400, true, "fade", "", "bars", "", "", "center", "", "Mohabbat", "HO GAYI"),
+    TypographyTheme("Gulab Baarish", "Love", "Wine red · falling petals · romantic", "#590a21", "#1f020a", "#ffe4ec", "#fb7185", "Lobster", 400, false, "drop", "glow", "petals", "", "", "center", "", "Tumhare", "liye gulab"),
+    TypographyTheme("Gulab Daali", "Love", "Rose branch on top · soft and romantic", "#fff5f7", "#fde2e8", "#4c1d2e", "#be123c", "DM Serif Display", 400, true, "up", "", "vine_rose", "", "", "center", "", "Tum", "Ho To"),
+    TypographyTheme("Ishq Sitara", "Love", "Neon glow on black · words fly in", "#120c1f", "#05030a", "#ffffff", "#f472b6", "Archivo Black", 400, false, "zoom", "glow", "stars", "", "", "center", "Tum mere", "sitare", "ho"),
+    TypographyTheme("Dil hi Dil", "Love", "Bubble pink · hearts round the key word", "#ffa3c2", "#ff7aa8", "#ffffff", "#881337", "Londrina Solid", 900, false, "pop", "", "none", "❤", "", "center", "", "Dil", "tumhara hai"),
+    TypographyTheme("Dil Se", "Love", "Love letter · left aligned · marker", "#faf5ef", "#f0e7db", "#1f2937", "#9d174d", "DM Serif Display", 400, true, "write", "box", "none", "", "", "left", "", "Dil", "se tumhara"),
+    TypographyTheme("Kalam aur Raat", "Love", "Pen at night · words written by hand", "#1e1e26", "#0b0b0f", "#f8fafc", "#d4af37", "DM Serif Display", 400, true, "write", "", "none", "", "", "center", "Kuch", "baatein", "ankahi"),
+    TypographyTheme("Kandeel", "Love", "Plain night blue · handwritten · light", "#0f172a", "#020617", "#f8fafc", "#fbbf24", "Pacifico", 400, false, "wave", "glow", "stars", "", "", "center", "Har raat", "tumhari", ""),
+    TypographyTheme("Lavender", "Love", "Lavender bunch in corners · soft & dreamy", "#f5f3ff", "#e9e3ff", "#3b0764", "#7c3aed", "DM Serif Display", 400, true, "blur", "", "corner_lavender", "", "", "center", "", "Khwaab", ""),
+    TypographyTheme("Madhumalti", "Love", "Hanging pink & white clusters · old home", "#fff0f6", "#fde2ef", "#4a1942", "#c026d3", "DM Serif Display", 400, true, "swing", "", "vine_pink", "", "", "center", "", "Purana", "Aangan"),
+    TypographyTheme("Gulmohar", "Love", "Gulmohar branch · fiery warm blossoms", "#fff2ea", "#fde1d1", "#431407", "#dc2626", "DM Serif Display", 400, true, "up", "", "vine_rose", "", "", "center", "Pehla", "Pyaar", ""),
+
+    // Shaadi & Royal
+    TypographyTheme("Mogra", "Shaadi", "Jasmine strings on top · royal and fresh", "#5c1125", "#350612", "#fef3c7", "#f5c451", "DM Serif Display", 400, true, "sweep", "grad", "garland_jasmine", "", "", "center", "", "Shubh", "Vivah"),
+    TypographyTheme("Genda Toran", "Shaadi", "Marigold toran on top · festive serif", "#6f111c", "#3f060c", "#fff7e6", "#facc15", "DM Serif Display", 400, true, "drop", "grad", "toran_marigold", "", "", "center", "Shubh", "Aagman", ""),
+    TypographyTheme("Baraat", "Shaadi", "Royal purple · gold rays · confetti", "#3b1363", "#150529", "#f8fafc", "#facc15", "Anton", 400, false, "pop", "grad", "rays", "", "", "center", "", "AAJ", "HAI BARAAT"),
+    TypographyTheme("Amaltas", "Shaadi", "Golden chains hanging on top · bright", "#edf7ff", "#cbe7ff", "#1e3a5f", "#eab308", "DM Serif Display", 400, true, "swing", "", "garland_gold", "", "", "center", "", "Chamko", ""),
+    TypographyTheme("Haldi", "Shaadi", "Vibrant turmeric gold · festive joy", "#ffd54a", "#f59e0b", "#5b2a00", "#b3360b", "Yatra One", 400, false, "spin", "", "toran_marigold", "", "", "center", "रस्म", "हल्दी", "की"),
+
+    // Sad & Poetic
+    TypographyTheme("Baarish ki Yaad", "Sad", "Rainy window · handwritten memory", "#1b3447", "#091520", "#e0f2fe", "#7dd3fc", "Shadows Into Light Two", 400, false, "drop", "glow", "rain", "", "", "center", "", "Baarish", "mein teri yaad"),
+    TypographyTheme("Dandelion", "Sad", "Dandelion clocks · seeds flying away", "#415061", "#222b36", "#f1f5f9", "#cbd5e1", "DM Serif Display", 400, true, "blur", "", "corner_dandelion", "", "", "center", "Udd", "Gaye", ""),
+    TypographyTheme("Champa", "Sad", "Frangipani in corners · calm and still", "#1b4332", "#0c2219", "#fefce8", "#fde047", "DM Serif Display", 400, true, "fade", "", "corner_frangipani", "", "", "center", "", "Sukoon", ""),
+    TypographyTheme("Toota Dil", "Sad", "Dark contrast · sharp emotional impact", "#171717", "#050505", "#e5e7eb", "#e11d48", "Teko", 700, false, "zoom", "", "none", "💔", "", "center", "फिर से", "टूट", "गया"),
+    TypographyTheme("Tanha", "Sad", "Muted slate · quiet handwritten lines", "#27313f", "#0c1016", "#cbd5e1", "#93c5fd", "Kalam", 700, false, "write", "", "rain", "", "", "center", "बहुत", "तन्हा", "हूँ मैं"),
+
+    // Bhakti & Calm
+    TypographyTheme("Kamal", "Bhakti", "Lotus and lily pads in corners · pure", "#1d5b5e", "#0e3133", "#fdf2f8", "#f9a8d4", "DM Serif Display", 400, true, "fade", "", "corner_lotus", "", "", "center", "Om Namah", "Shivaya", ""),
+    TypographyTheme("Gudhal", "Bhakti", "Red hibiscus in corners · Devi bhakti", "#fff7ed", "#ffedd5", "#7f1d1d", "#dc2626", "DM Serif Display", 400, true, "up", "", "corner_hibiscus", "", "", "center", "Jai", "Mata", "Di"),
+    TypographyTheme("Aparajita", "Bhakti", "Blue butterfly-pea vine · Krishna & calm", "#fefce8", "#f5f5dc", "#1e3a8a", "#2563eb", "DM Serif Display", 400, true, "wave", "", "corner_blue", "", "", "center", "Jai Shri", "Krishna", ""),
+    TypographyTheme("Ram Darbar", "Bhakti", "Saffron glow · warm sacred warmth", "#ff8a1f", "#a83a00", "#ffffff", "#fef08a", "Rozha One", 400, false, "up", "glow", "rays", "🌼", "", "center", "जय", "श्री राम", ""),
+    TypographyTheme("Shivay", "Bhakti", "Sacred amber · devotional display", "#ffb347", "#b45309", "#3d1500", "#7c2d12", "Yatra One", 400, false, "blur", "", "embers", "✦", "", "center", "ॐ नमः", "शिवाय", "हर हर महादेव"),
+
+    // Birthday & Party
+    TypographyTheme("Confetti Blast", "Birthday", "Hot orange · confetti burst · loud", "#f97316", "#c2410c", "#ffffff", "#fde047", "Bangers", 400, false, "bounce", "sticker", "confetti", "", "#111111", "center", "HAPPY", "BIRTHDAY", ""),
+    TypographyTheme("Bougainvillea", "Birthday", "Bright paper flowers on top · party", "#fffbeb", "#fef3c7", "#831843", "#db2777", "DM Serif Display", 400, true, "swing", "", "vine_pink", "", "", "center", "Happy", "Birthday", ""),
+    TypographyTheme("Cake Candy", "Birthday", "Frosting pink · key word in a box", "#fdf2f8", "#fce7f3", "#1e1b4b", "#ec4899", "Baloo 2", 800, false, "pop", "box", "confetti", "", "", "center", "", "Aaj", "tumhara din hai"),
+    TypographyTheme("Neon Party", "Birthday", "Cyber purple · bright neon glow", "#1e093d", "#070212", "#a5f3fc", "#f472b6", "Black Ops One", 400, false, "flip", "glow", "stars", "✦", "", "center", "HAPPY", "BIRTHDAY", "DOST"),
+
+    // Festival
+    TypographyTheme("Naya Saal", "Festival", "Big gold type · light sweeps across", "#172038", "#070a14", "#f8fafc", "#facc15", "Staatliches", 400, false, "sweep", "grad", "rays", "", "", "center", "HAPPY", "NEW", "YEAR"),
+    TypographyTheme("Gulaal", "Festival", "White with colour powder · playful", "#ffffff", "#fdf2f8", "#1e1b4b", "#e11d8a", "Archivo Black", 400, false, "pop", "", "bokeh", "", "", "center", "", "Bura", "na mano Holi hai"),
+    TypographyTheme("Holi Rang", "Festival", "Bright colours · sticker outline", "#ffffff", "#fff0f6", "#3a1a5c", "#ec4899", "Baloo 2", 800, false, "bounce", "sticker", "bokeh", "", "#111111", "center", "बुरा ना मानो", "होली", "है"),
+    TypographyTheme("Chand Raat", "Festival", "Moon and stars · night blue", "#142e47", "#07131e", "#e2e8f0", "#fde68a", "DM Serif Display", 400, true, "fade", "glow", "moon", "", "", "center", "Chand", "Mubarak", ""),
+    TypographyTheme("Eid ka Chand", "Festival", "Ivory and teal · elegant serif", "#fcfdf9", "#eff4ee", "#0f766e", "#0f766e", "DM Serif Display", 400, true, "fade", "underline", "none", "", "", "center", "Eid", "Mubarak", ""),
+    TypographyTheme("Basant", "Festival", "Blossom branch · petals falling · dreamy", "#341e4d", "#180c26", "#fce7f3", "#f9a8d4", "DM Serif Display", 400, true, "drop", "", "vine_pink", "", "", "center", "", "Basant", "Aaya"),
+    TypographyTheme("Daisy", "Festival", "White daisies in corners · fresh & airy", "#ecfdf5", "#d1fae5", "#166534", "#15803d", "DM Serif Display", 400, true, "up", "", "corner_daisy", "", "", "center", "", "Aaj", "Ka Din"),
+    TypographyTheme("Hari Bel", "Festival", "Thin leafy vine on top · light and clean", "#f0fdf4", "#dcfce7", "#14532d", "#16a34a", "Caveat Brush", 400, false, "wave", "", "vine_leaf", "", "", "center", "", "Prakriti", "ka rang"),
+
+    // Business & Promo
+    TypographyTheme("Offer Blast", "Business", "Sale yellow · red price box", "#fde047", "#eab308", "#111827", "#dc2626", "Anton", 400, false, "pop", "box", "none", "", "", "center", "AAJ", "50%", "OFF"),
+    TypographyTheme("Brand Poster", "Business", "Clean white · bold blue word · poster", "#ffffff", "#f1f5f9", "#111827", "#2563eb", "Teko", 700, false, "slide", "", "none", "", "", "center", "", "आज", "से नया ऑफ़र"),
+    TypographyTheme("Corporate Blue", "Business", "Clean deck · left aligned · key word box", "#0b2545", "#040d1a", "#ffffff", "#0ea5e9", "Inter", 800, false, "slide", "box", "none", "", "", "left", "Aapka", "bharosa", "hamari taakat"),
+    TypographyTheme("Dukaan Desi", "Business", "Desi shop board · warm cream", "#f7edd7", "#e8d5b0", "#431407", "#c2410c", "Abril Fatface", 400, false, "pop", "", "none", "", "", "center", "", "Shuddh", "DESI GHEE"),
+    TypographyTheme("Filmi Poster", "Business", "Old film poster · thick outline · bold", "#164e63", "#082f49", "#f8fafc", "#ef4444", "Bangers", 400, false, "zoom", "sticker", "none", "", "#000000", "center", "", "Mohabbat", "Zindabad"),
 )
 
 val TYPOGRAPHY_CATEGORIES: List<String> = listOf("All") + TYPOGRAPHY_THEMES.map { it.category }.distinct()
@@ -123,9 +169,10 @@ data class TypographyConfig(
     val italic: Boolean = false,
     val underline: Boolean = false,
     val strikethrough: Boolean = false,
-    val align: String = "center", // left, center, right
+    val align: String = "center",
     val animation: String = "fade",
-    val highlight: String = "", // "", "box", "glow", "grad"
+    val highlight: String = "", // "", "box", "glow", "grad", "sticker", "underline"
+    val artStyle: String = "none",
     val decor: String = "",
     val fontSize: Float = 0.068f,
     val lineHeight: Float = 1.25f,
@@ -133,6 +180,7 @@ data class TypographyConfig(
     val strokeWidth: Float = 0.0f,
     val strokeColor: String = "#000000",
     val shadow: Boolean = false,
+    val plateColor: String = "", // custom text plate/box color (empty = none or accentColor when highlight=="box")
     val bgRadius: Float = 0.018f,
     val bgPaddingX: Float = 0.032f,
     val bgPaddingY: Float = 0.016f,
@@ -156,6 +204,7 @@ data class TypographyConfig(
         .put("align", align)
         .put("animation", animation)
         .put("highlight", highlight)
+        .put("artStyle", artStyle)
         .put("decor", decor)
         .put("fontSize", fontSize.toDouble())
         .put("lineHeight", lineHeight.toDouble())
@@ -163,6 +212,7 @@ data class TypographyConfig(
         .put("strokeWidth", strokeWidth.toDouble())
         .put("strokeColor", strokeColor)
         .put("shadow", shadow)
+        .put("plateColor", plateColor)
         .put("bgRadius", bgRadius.toDouble())
         .put("bgPaddingX", bgPaddingX.toDouble())
         .put("bgPaddingY", bgPaddingY.toDouble())
@@ -180,28 +230,35 @@ data class TypographyConfig(
             textColor = t.textColor,
             accentColor = t.accentColor,
             fontFamily = t.fontFamily,
-            fontWeight = t.font.defaultWeight,
+            fontWeight = t.fontWeight,
+            italic = t.italic,
+            align = t.align,
             animation = t.animation,
             highlight = t.highlight,
+            artStyle = t.artStyle,
             decor = t.decor,
+            strokeWidth = if (t.strokeColor.isNotBlank() || t.highlight == "sticker") 0.008f else 0f,
+            strokeColor = t.strokeColor.ifBlank { "#000000" },
             shadow = t.highlight.isEmpty() && isDarkHex(t.bg2),
+            plateColor = if (t.highlight == "box") t.accentColor else "",
             wordReveal = t.animation == "write",
         )
 
         fun fromJson(json: JSONObject): TypographyConfig = TypographyConfig(
             themeName = json.optString("themeName", TYPOGRAPHY_THEMES.first().name),
-            bg1 = json.optString("bg1", "#ff9bb8"),
-            bg2 = json.optString("bg2", "#ffd0dc"),
-            textColor = json.optString("textColor", "#ffffff"),
-            accentColor = json.optString("accentColor", "#7a0c35"),
-            fontFamily = json.optString("fontFamily", "Poppins"),
-            fontWeight = json.optInt("fontWeight", 700),
+            bg1 = json.optString("bg1", "#3a1404"),
+            bg2 = json.optString("bg2", "#0d0401"),
+            textColor = json.optString("textColor", "#ffe9d6"),
+            accentColor = json.optString("accentColor", "#ff7a1a"),
+            fontFamily = json.optString("fontFamily", "Anton"),
+            fontWeight = json.optInt("fontWeight", 400),
             italic = json.optBoolean("italic", false),
             underline = json.optBoolean("underline", false),
             strikethrough = json.optBoolean("strikethrough", false),
             align = json.optString("align", "center"),
             animation = json.optString("animation", "fade"),
             highlight = json.optString("highlight", ""),
+            artStyle = json.optString("artStyle", "none"),
             decor = json.optString("decor", ""),
             fontSize = json.optDouble("fontSize", 0.068).toFloat(),
             lineHeight = json.optDouble("lineHeight", 1.25).toFloat(),
@@ -209,6 +266,7 @@ data class TypographyConfig(
             strokeWidth = json.optDouble("strokeWidth", 0.0).toFloat(),
             strokeColor = json.optString("strokeColor", "#000000"),
             shadow = json.optBoolean("shadow", false),
+            plateColor = json.optString("plateColor", ""),
             bgRadius = json.optDouble("bgRadius", 0.018).toFloat(),
             bgPaddingX = json.optDouble("bgPaddingX", 0.032).toFloat(),
             bgPaddingY = json.optDouble("bgPaddingY", 0.016).toFloat(),
@@ -257,7 +315,7 @@ fun rememberTypographyFonts(context: Context): Map<String, FontFamily> {
     return loaded
 }
 
-/** Copies a bundled typography font into the project and registers it with the Rust engine if needed. */
+/** Copies a bundled Devanagari typography font into the project and registers it with the Rust engine if needed. */
 private fun ensureTypographyFontInProject(context: Context, vm: EditorViewModel, family: String): String {
     val bundled = TYPOGRAPHY_FONTS.firstOrNull { it.family.equals(family, ignoreCase = true) } ?: return family
     val session = vm.session ?: return family
@@ -307,52 +365,27 @@ private fun applyCase(text: String, mode: Int): String = when (mode) {
     else -> text
 }
 
-/** Generates a 1080×1920 radial-gradient PNG with optional subtle decorative particles. */
+/** Generates a crisp PNG matching the canvas aspect ratio using the shared procedural artwork renderer. */
 private fun renderThemeBackdropPng(vm: EditorViewModel, config: TypographyConfig, width: Int = 1080, height: Int = 1920): File {
     val dir = File(vm.path, "media/typography_bg").apply { mkdirs() }
-    val key = "${config.bg1}_${config.bg2}_${config.accentColor}_${config.decor.hashCode()}_${width}x${height}"
+    val key = "${config.bg1}_${config.bg2}_${config.accentColor}_${config.artStyle}_${config.decor.hashCode()}_${width}x${height}"
         .replace(Regex("[^a-zA-Z0-9_-]"), "")
     val out = File(dir, "bg_$key.png")
     if (out.exists() && out.length() > 0L) return out
 
     val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    val c1 = runCatching { AndroidColor.parseColor(config.bg1) }.getOrDefault(AndroidColor.DKGRAY)
-    val c2 = runCatching { AndroidColor.parseColor(config.bg2) }.getOrDefault(AndroidColor.BLACK)
-    val accent = runCatching { AndroidColor.parseColor(config.accentColor) }.getOrDefault(AndroidColor.WHITE)
-
-    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = RadialGradient(
-            width * 0.5f,
-            height * 0.42f,
-            max(width, height) * 0.68f,
-            c1,
-            c2,
-            Shader.TileMode.CLAMP,
-        )
-    }
-    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
-
-    if (config.decor.isNotBlank()) {
-        val decorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accent
-            textAlign = Paint.Align.CENTER
-            alpha = 155
-        }
-        val count = 16
-        for (i in 0 until count) {
-            val x = ((i * 37 + 13) % 92 + 4) / 100f * width
-            val y = ((i * 53 + 19) % 90 + 5) / 100f * height
-            val size = (0.042f + (i % 4) * 0.014f) * width
-            decorPaint.textSize = size
-            decorPaint.alpha = 90 + (i % 4) * 32
-            canvas.save()
-            canvas.rotate(((i * 41) % 50 - 25).toFloat(), x, y)
-            canvas.drawText(config.decor, x, y, decorPaint)
-            canvas.restore()
-        }
-    }
-
+    drawTypographyArtwork(
+        canvas = canvas,
+        w = width.toFloat(),
+        h = height.toFloat(),
+        bg1Hex = config.bg1,
+        bg2Hex = config.bg2,
+        accentHex = config.accentColor,
+        artStyle = config.artStyle,
+        decor = config.decor,
+        phase = 0f,
+    )
     FileOutputStream(out).use { fos ->
         bmp.compress(Bitmap.CompressFormat.PNG, 95, fos)
     }
@@ -364,21 +397,31 @@ private fun renderThemeBackdropPng(vm: EditorViewModel, config: TypographyConfig
 private fun packColorForEffect(hex: String): Double =
     runCatching { ((AndroidColor.parseColor(hex).toLong() and 0xFFFFFF) shl 8 or 0xFF).toDouble() }.getOrDefault(0xFFFFFFFF.toDouble())
 
-/** Animation keyframes for a single caption clip matching the 10 HTML animations. */
+/** Animation keyframes for a single caption clip matching all 14 typography animations. */
 private fun typographyAnimKeys(anim: String, baseScale: Double = 1.0, baseX: Double = 0.0, baseY: Double = 0.0, baseRot: Double = 0.0, baseOp: Double = 1.0): List<Triple<String, Double, Double>> =
     when (anim) {
         "fade" -> listOf(Triple("opacity", 0.0, 0.0), Triple("opacity", 0.35, baseOp))
         "up" -> listOf(
-            Triple("offsetY", 0.0, baseY + 0.14), Triple("offsetY", 0.42, baseY),
+            Triple("offsetY", 0.0, baseY + 0.16), Triple("offsetY", 0.42, baseY),
             Triple("opacity", 0.0, 0.0), Triple("opacity", 0.28, baseOp),
         )
         "pop" -> listOf(
             Triple("scale", 0.0, baseScale * 0.2), Triple("scale", 0.28, baseScale * 1.18), Triple("scale", 0.45, baseScale),
             Triple("opacity", 0.0, 0.0), Triple("opacity", 0.18, baseOp),
         )
+        "bounce" -> listOf(
+            Triple("scale", 0.0, baseScale * 0.1), Triple("scale", 0.25, baseScale * 1.24),
+            Triple("scale", 0.38, baseScale * 0.90), Triple("scale", 0.52, baseScale * 1.06), Triple("scale", 0.66, baseScale),
+            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.15, baseOp),
+        )
         "slide" -> listOf(
             Triple("offsetX", 0.0, baseX - 0.8), Triple("offsetX", 0.40, baseX),
             Triple("opacity", 0.0, 0.0), Triple("opacity", 0.24, baseOp),
+        )
+        "sweep" -> listOf(
+            Triple("offsetX", 0.0, baseX - 0.45), Triple("offsetX", 0.45, baseX),
+            Triple("scale", 0.0, baseScale * 0.86), Triple("scale", 0.45, baseScale),
+            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.30, baseOp),
         )
         "zoom" -> listOf(
             Triple("scale", 0.0, baseScale * 1.9), Triple("scale", 0.42, baseScale),
@@ -398,6 +441,16 @@ private fun typographyAnimKeys(anim: String, baseScale: Double = 1.0, baseX: Dou
             Triple("scale", 0.0, baseScale * 0.25), Triple("scale", 0.48, baseScale),
             Triple("opacity", 0.0, 0.0), Triple("opacity", 0.24, baseOp),
         )
+        "swing" -> listOf(
+            Triple("rotation", 0.0, baseRot - 14.0), Triple("rotation", 0.28, baseRot + 9.0),
+            Triple("rotation", 0.48, baseRot - 4.0), Triple("rotation", 0.65, baseRot),
+            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.24, baseOp),
+        )
+        "wave" -> listOf(
+            Triple("offsetY", 0.0, baseY + 0.08), Triple("offsetY", 0.28, baseY - 0.04),
+            Triple("offsetY", 0.50, baseY + 0.015), Triple("offsetY", 0.68, baseY),
+            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.25, baseOp),
+        )
         "blur" -> listOf(
             Triple("scale", 0.0, baseScale * 1.24), Triple("scale", 0.45, baseScale),
             Triple("opacity", 0.0, 0.0), Triple("opacity", 0.40, baseOp),
@@ -415,6 +468,112 @@ fun timelineCaptionIds(vm: EditorViewModel): List<String> =
         ?.filter { vm.clipJson(it) != null }
         .orEmpty()
 
+/** Removes ALL typography background (both canvas background & overlay backdrop clip). */
+suspend fun removeTypographyBackground(vm: EditorViewModel): Result<String> = withContext(Threads.commands) {
+    runCatching {
+        val session = vm.session ?: error("No open project")
+        val oldBgId = runCatching { session.extra(TYPO_BG_CLIP_EXTRA) }.getOrNull()?.takeIf { it.isNotBlank() }
+        if (!oldBgId.isNullOrEmpty() && session.view().rows.any { r -> r.clips.any { it.id == oldBgId } }) {
+            runCatching { session.delete(listOf(oldBgId)) }
+        }
+        session.setBackground("")
+        val cfg = savedTypographyConfig(vm).copy(applyThemeBg = false, fullBackdrop = false)
+        val view = session.applyBatch(
+            JSONArray()
+                .put(JSONObject().put("op", "setTimelineExtra").put("key", TYPO_BG_CLIP_EXTRA).put("value", JSONObject.NULL))
+                .put(JSONObject().put("op", "setTimelineExtra").put("key", TYPO_THEME_EXTRA).put("value", cfg.toJson()))
+                .toString(),
+        )
+        withContext(Dispatchers.Main) { vm.applyView(view) }
+        "Theme background removed"
+    }
+}
+
+/** Applies a single word's style override (or clears it when [clear] is true) using native TextRun Unicode indices. */
+fun applyWordStyleRun(
+    vm: EditorViewModel,
+    clipId: String,
+    wordIndex: Int,
+    colorHex: String? = null,
+    fontScale: Double? = null,
+    fontWeight: Int? = null,
+    italic: Boolean? = null,
+    underline: Boolean? = null,
+    strikethrough: Boolean? = null,
+    strokeColor: String? = null,
+    clear: Boolean = false,
+) {
+    val clipJson = vm.clipJson(clipId) ?: return
+    val text = clipJson.optJSONObject("text") ?: return
+    val content = text.optString("content")
+    val matches = Regex("\\S+").findAll(content).toList()
+    val token = matches.getOrNull(wordIndex) ?: return
+    val startCp = content.codePointCount(0, token.range.first)
+    val endCp = content.codePointCount(0, token.range.last + 1)
+
+    val oldRuns = text.optJSONArray("runs") ?: JSONArray()
+    val nextRuns = JSONArray()
+    var existing: JSONObject? = null
+    for (i in 0 until oldRuns.length()) {
+        val r = oldRuns.optJSONObject(i) ?: continue
+        val rs = r.optInt("start", -1)
+        val re = r.optInt("end", -1)
+        if (rs < endCp && re > startCp) {
+            if (rs == startCp && re == endCp) existing = r
+        } else {
+            nextRuns.put(r)
+        }
+    }
+    if (!clear) {
+        val run = existing?.let { JSONObject(it.toString()) } ?: JSONObject().put("start", startCp).put("end", endCp)
+        run.put("start", startCp).put("end", endCp)
+        colorHex?.let { run.put("color", it) }
+        fontScale?.let { run.put("fontScale", it.coerceIn(0.4, 3.0)) }
+        fontWeight?.let { run.put("fontWeight", it.coerceIn(100, 900)) }
+        italic?.let { run.put("italic", it) }
+        underline?.let { run.put("underline", it) }
+        strikethrough?.let { run.put("strikethrough", it) }
+        strokeColor?.let { run.put("strokeColor", it) }
+        nextRuns.put(run)
+    }
+
+    // Sort runs by start index as required by concat-project
+    val sorted = (0 until nextRuns.length()).map { nextRuns.getJSONObject(it) }.sortedBy { it.optInt("start") }
+    val outRuns = JSONArray()
+    sorted.forEach(outRuns::put)
+    val nextText = JSONObject(text.toString()).put("runs", outRuns)
+    vm.patch(clipId, JSONObject().put("text", nextText), gesture = "word-style")
+}
+
+/** Replaces a single word's characters inside a caption while keeping surrounding words intact. */
+fun replaceWordInCaption(vm: EditorViewModel, clipId: String, wordIndex: Int, replacement: String) {
+    val clipJson = vm.clipJson(clipId) ?: return
+    val text = clipJson.optJSONObject("text") ?: return
+    val content = text.optString("content")
+    val matches = Regex("\\S+").findAll(content).toList()
+    val token = matches.getOrNull(wordIndex) ?: return
+    val updated = content.substring(0, token.range.first) + replacement + content.substring(token.range.last + 1)
+    val nextText = JSONObject(text.toString()).put("content", updated)
+    vm.patch(clipId, JSONObject().put("text", nextText), gesture = "word-edit")
+}
+
+/** Sets project canvas to 9:16 (1080×1920) or 16:9 (1920×1080). */
+suspend fun setCanvasRatio(vm: EditorViewModel, vertical: Boolean): Unit = withContext(Threads.commands) {
+    val s = vm.session ?: return@withContext
+    val next = if (vertical) s.setCanvas(1080u, 1920u) else s.setCanvas(1920u, 1080u)
+    withContext(Dispatchers.Main) { vm.applyView(next) }
+}
+
+/** Switches the project canvas to 9:16 (1080×1920) vertical video if currently landscape. */
+suspend fun ensureVerticalCanvas(vm: EditorViewModel): Unit = withContext(Threads.commands) {
+    val s = vm.session ?: return@withContext
+    val view = s.view()
+    if (view.width >= view.height) {
+        val next = s.setCanvas(1080u, 1920u)
+        withContext(Dispatchers.Main) { vm.applyView(next) }
+    }
+}
+
 /** Applies [config] to all captions (or [onlyClipId]), imports its font, adds optional backdrop, all on a background thread. */
 suspend fun applyTypographyTheme(
     context: Context,
@@ -427,7 +586,7 @@ suspend fun applyTypographyTheme(
         val session = vm.session ?: error("No open project")
         val resolvedFamily = ensureTypographyFontInProject(context, vm, config.fontFamily)
 
-        // If user asked to create a typography video with no captions yet, seed the theme's 3-line sample
+        // If user asked to create a typography video with no captions yet, seed the theme's sample lines
         var ids = if (onlyClipId != null) listOf(onlyClipId) else timelineCaptionIds(vm)
         if (ids.isEmpty() && createSampleIfEmpty) {
             val theme = TYPOGRAPHY_THEMES.firstOrNull { it.name == config.themeName } ?: TYPOGRAPHY_THEMES.first()
@@ -453,16 +612,15 @@ suspend fun applyTypographyTheme(
             }
         }
 
-        // Canvas background + optional full-screen Overlay backdrop so typography shows over/instead of video
+        // Canvas background + optional full-screen Overlay backdrop so procedural art shows over/instead of video
         if (config.applyThemeBg && onlyClipId == null) {
             val viewBefore = session.view()
             val totalUs = max(viewBefore.durationUs, 4_000_000L)
             val cw = viewBefore.width.toInt().takeIf { it > 0 } ?: 1080
             val ch = viewBefore.height.toInt().takeIf { it > 0 } ?: 1920
-            val png = renderThemeBackdropPng(vm, config, width = cw.coerceAtMost(1080), height = ch.coerceAtMost(1920))
+            val png = renderThemeBackdropPng(vm, config, width = cw.coerceAtMost(1920), height = ch.coerceAtMost(1920))
             session.setBackground(JSONObject().put("kind", "image").put("path", png.absolutePath).toString())
 
-            // Manage full-screen Overlay backdrop clip so existing videos don't hide the radial gradient
             val oldBgId = runCatching { session.extra(TYPO_BG_CLIP_EXTRA) }.getOrNull()?.takeIf { it.isNotBlank() }
             if (!oldBgId.isNullOrEmpty() && session.view().rows.any { r -> r.clips.any { it.id == oldBgId } }) {
                 runCatching { session.delete(listOf(oldBgId)) }
@@ -533,6 +691,8 @@ suspend fun applyTypographyTheme(
                         .put("color", if (config.highlight == "box") config.bg1 else config.accentColor)
                         .put("fontWeight", 900)
                         .put("fontScale", 1.55)
+                    if (config.highlight == "underline") run.put("underline", true)
+                    if (config.highlight == "sticker") run.put("strokeColor", config.strokeColor)
                     runs.put(run)
                 }
             } else {
@@ -551,33 +711,41 @@ suspend fun applyTypographyTheme(
                 .put("lineHeight", config.lineHeight.toDouble())
                 .put("tracking", config.tracking.toDouble())
                 .put("shadow", config.shadow)
-                .put("strokeWidth", config.strokeWidth.toDouble())
+                .put("strokeWidth", if (config.highlight == "sticker" && config.strokeWidth <= 0f) 0.009 else config.strokeWidth.toDouble())
                 .put("strokeColor", config.strokeColor)
                 .put("runs", runs)
+
+            // Apply text box/plate background independently so user can remove or change text bg color!
+            val plateHex = when {
+                config.plateColor.isNotBlank() -> config.plateColor
+                config.highlight == "box" -> config.accentColor
+                else -> ""
+            }
+            if (plateHex.isNotBlank()) {
+                nextText.put("background", plateHex)
+                nextText.put("backgroundRadius", config.bgRadius.toDouble())
+                nextText.put("backgroundPaddingX", config.bgPaddingX.toDouble())
+                nextText.put("backgroundPaddingY", config.bgPaddingY.toDouble())
+            } else {
+                nextText.put("background", "")
+            }
 
             when (config.highlight) {
                 "box" -> {
                     nextText.put("color", if (config.bigWordLayout) config.textColor else config.bg1)
                     nextText.put("gradient", "")
-                    nextText.put("background", config.accentColor)
-                    nextText.put("backgroundRadius", config.bgRadius.toDouble())
-                    nextText.put("backgroundPaddingX", config.bgPaddingX.toDouble())
-                    nextText.put("backgroundPaddingY", config.bgPaddingY.toDouble())
                 }
                 "grad" -> {
                     nextText.put("color", "#fff2b0")
                     nextText.put("gradient", config.accentColor)
-                    nextText.put("background", "")
                 }
-                "glow" -> {
-                    nextText.put("color", config.textColor)
+                "sticker" -> {
+                    nextText.put("color", config.accentColor)
                     nextText.put("gradient", "")
-                    nextText.put("background", "")
                 }
                 else -> {
                     nextText.put("color", config.textColor)
                     nextText.put("gradient", "")
-                    nextText.put("background", "")
                 }
             }
 
@@ -660,15 +828,5 @@ suspend fun applyTypographyTheme(
             vm.applyView(finalView)
         }
         if (ids.isEmpty()) "Theme saved — generate or enter captions to apply" else "Applied ${config.themeName} to ${ids.size} caption${if (ids.size == 1) "" else "s"}"
-    }
-}
-
-/** Switches the project canvas to 9:16 (1080×1920) vertical video for Reels/Shorts typography videos. */
-suspend fun ensureVerticalCanvas(vm: EditorViewModel): Unit = withContext(Threads.commands) {
-    val s = vm.session ?: return@withContext
-    val view = s.view()
-    if (view.width >= view.height) {
-        val next = s.setCanvas(1080u, 1920u)
-        withContext(Dispatchers.Main) { vm.applyView(next) }
     }
 }

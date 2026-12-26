@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -43,6 +43,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,16 +60,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -79,33 +86,34 @@ import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
 import io.github.artcraftandroid.capcraft.ui.editor.Panel
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
 private val TYPO_BG_SWATCHES = listOf(
-    "#ff9bb8", "#fff0f3", "#4a0d2a", "#16285a", "#6d0f22", "#3d1466", "#ffd54a", "#fff8ec",
-    "#27313f", "#1d4260", "#171717", "#d9d4cc", "#3b1102", "#12404f", "#bfe3ff", "#111111",
-    "#ffb347", "#fffaf0", "#b3121f", "#ff8a1f", "#ff8a3d", "#ffe3f1", "#1a0b36", "#2a0a4a",
-    "#0b3b3a", "#ffe44d", "#0b2545", "#faf5ff", "#ffffff", "#000000", "#14042b", "#050b1f",
+    "#ffffff", "#f5f5f5", "#fdf2f8", "#fff7ed", "#fefce8", "#ecfdf5", "#eef6ff", "#f5f3ff",
+    "#ffa3c2", "#fde047", "#f97316", "#00b4b6", "#2563eb", "#7c3aed", "#ec4899", "#dc2626",
+    "#6f111c", "#5c1125", "#3b1363", "#1d5b5e", "#1b4332", "#1b3447", "#312e81", "#0b2545",
+    "#4b3523", "#3a1404", "#172038", "#120c1f", "#141414", "#000000", "#d1d5db", "#415061",
 )
 
 private val TYPO_ACCENT_SWATCHES = listOf(
-    "#ffffff", "#000000", "#7a0c35", "#c2185b", "#ff7aa8", "#ffe9a3", "#f0c25a", "#ffcf4d",
-    "#b3360b", "#9b111e", "#7fd0ff", "#e5383b", "#ff7a1a", "#ffc933", "#0b5ed7", "#c6f135",
-    "#ffd166", "#fff06a", "#e0338a", "#ff4fd8", "#ffb627", "#e6007e", "#f3d27a", "#d60000",
-    "#4cc9f0", "#6a1b9a", "#d62828", "#9ffcff", "#1d4ed8", "#5a4632", "#ff2d55", "#00f5d4",
+    "#ffffff", "#000000", "#fde047", "#facc15", "#f97316", "#ff7a1a", "#ef4444", "#dc2626",
+    "#ec4899", "#f472b6", "#be123c", "#881337", "#7c3aed", "#2563eb", "#0ea5e9", "#7dd3fc",
+    "#16a34a", "#0f766e", "#c69c53", "#d4af37", "#fbbf24", "#c2410c", "#7f1d1d", "#9d174d",
+    "#1e3a8a", "#3b0764", "#1e1b4b", "#c6f135", "#00f5d4", "#ff4fd8", "#e11d2a", "#431407",
 )
 
 private fun parseColor(hex: String, fallback: Color = Color.White): Color =
     runCatching { Color(AndroidColor.parseColor(hex)) }.getOrDefault(fallback)
 
 /**
- * Full-screen Typography Studio modeled on mr-haque-style-store:
- * - Tab 0: Themes (30 animated 9:16 themes across 9 categories)
- * - Tab 1: Font & Style (6 Google Fonts + 30 CapCraft fonts + custom font import, highlight, animation, colors, decor)
- * - Tab 2: Edit All (all caption text editor + global typography sliders + add/delete/full per-clip style)
+ * Full-screen Typography Studio & Alfaaz-style Editor:
+ * - Tab 0: Style Store (51 distinct themes with unique fonts, italic/bold styles, procedural botanical/atmospheric art, animations)
+ * - Tab 1: Font & BG (36 fonts + custom TTF import, video BG remove/color/artwork, text box BG remove/color, highlight, 14 animations)
+ * - Tab 2: Edit Words (Alfaaz-style "Tap a word to change just that word" editor + per-word color/scale/bold/italic/underline + global edit all)
  */
 @Composable
 fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
@@ -147,9 +155,17 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
     }
 
     val captionIds = remember(vm.timeline?.revision) { timelineCaptionIds(vm) }
-    val previewSample = remember(captionIds, config.themeName, vm.timeline?.revision) {
-        val active = captionIds.firstOrNull { it == vm.selected } ?: captionIds.firstOrNull()
-        val text = active?.let { vm.clipJson(it)?.optJSONObject("text")?.optString("content") }?.takeIf { it.isNotBlank() }
+    val isVertical = remember(vm.timeline?.revision) {
+        val w = vm.timeline?.width?.toInt() ?: 1080
+        val h = vm.timeline?.height?.toInt() ?: 1920
+        h >= w
+    }
+    var activeClipId by remember(captionIds) {
+        mutableStateOf(captionIds.firstOrNull { it == vm.selected } ?: captionIds.firstOrNull())
+    }
+    val previewSample = remember(activeClipId, captionIds, config.themeName, vm.timeline?.revision) {
+        val id = activeClipId ?: captionIds.firstOrNull()
+        val text = id?.let { vm.clipJson(it)?.optJSONObject("text")?.optString("content") }?.takeIf { it.isNotBlank() }
         if (text != null) {
             splitThreeLines(text)
         } else {
@@ -162,7 +178,6 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
         if (applying) return
         applying = true
         scope.launch {
-            if (createSampleIfEmpty) ensureVerticalCanvas(vm)
             val result = applyTypographyTheme(context, vm, config, createSampleIfEmpty = createSampleIfEmpty)
             applying = false
             result.onSuccess { msg ->
@@ -181,53 +196,71 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Color(0xFF101014))
+                .background(Color(0xFFFAF6F0))
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            // Top Header
+            // Top Header (matches Style Store + 9:16 | 16:9 ratio switcher from screenshots)
             Row(
                 Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .background(Color(0xFF16161C))
+                    .background(Color(0xFFFAF6F0))
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFE6DDD2), CircleShape)
                         .clickable(enabled = !applying) { vm.panel = null },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Glyph(LucideIcons.X, Palette.Text, size = 22.dp, description = "Close")
+                    Glyph(LucideIcons.ChevronLeft, Color(0xFF1B1620), size = 20.dp, description = "Back")
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Typography Studio", style = Type.BodyStrong.copy(fontSize = 16.sp, color = Color.White))
                     Text(
-                        "${config.themeName} · ${config.fontFamily} · ${captionIds.size} caption${if (captionIds.size == 1) "" else "s"}",
-                        style = Type.Tiny.copy(color = Palette.TextSecondary),
+                        if (tab == 0) "Style Store" else if (tab == 1) "Font & Background" else "Edit Words",
+                        style = Type.BodyStrong.copy(fontSize = 17.sp, color = Color(0xFF1B1620)),
+                    )
+                    Text(
+                        "${config.themeName} · ${config.fontFamily} · ${config.animation}",
+                        style = Type.Tiny.copy(color = Color(0xFF6B5E5E)),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // Quick 9:16 Reels aspect switch
-                Box(
+                // 9:16 | 16:9 toggle pill (from screenshot 10!)
+                Row(
                     Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF282834))
-                        .clickable(enabled = !applying) {
-                            scope.launch {
-                                ensureVerticalCanvas(vm)
-                                vm.message = "Canvas set to 9:16 (1080×1920)"
-                            }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFE6DDD2), RoundedCornerShape(24.dp))
+                        .padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("9:16", style = Type.Tiny.copy(color = Palette.Accent, fontWeight = FontWeight.Bold))
+                    listOf(true to "9:16", false to "16:9").forEach { (vert, label) ->
+                        val on = isVertical == vert
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (on) Color(0xFFFDE8EB) else Color.Transparent)
+                                .border(if (on) 1.dp else 0.dp, if (on) Color(0xFFD61334) else Color.Transparent, RoundedCornerShape(20.dp))
+                                .clickable(enabled = !applying) {
+                                    scope.launch {
+                                        setCanvasRatio(vm, vert)
+                                        vm.message = if (vert) "Canvas set to 9:16" else "Canvas set to 16:9"
+                                    }
+                                }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                        ) {
+                            Text(label, style = Type.Tiny.copy(color = if (on) Color(0xFFD61334) else Color(0xFF4A4040), fontWeight = FontWeight.Bold))
+                        }
+                    }
                 }
             }
 
@@ -235,9 +268,9 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(if (tab == 2) 150.dp else 210.dp)
-                    .background(Color(0xFF0A0A0D))
-                    .padding(vertical = 8.dp),
+                    .height(if (tab == 0) 176.dp else if (tab == 1) 186.dp else 166.dp)
+                    .background(Color(0xFF191519))
+                    .padding(vertical = 8.dp, horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 TypographyPreviewCard(
@@ -249,39 +282,30 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                     replayKey = replayKey,
                     animated = true,
                     modifier = Modifier
-                        .aspectRatio(9f / 16f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.5.dp, Color(0x44FFFFFF), RoundedCornerShape(12.dp))
+                        .aspectRatio(if (isVertical) 9f / 16f else 16f / 9f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.5.dp, Color(0x55FFFFFF), RoundedCornerShape(10.dp))
                         .clickable { replayKey++ },
                 )
-                // Replay hint on right
+                // Side quick actions (Replay, Remove BG, Auto Cap)
                 Column(
                     Modifier
                         .align(Alignment.CenterEnd)
-                        .padding(end = 14.dp),
+                        .padding(end = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF252530))
-                            .clickable { replayKey++ },
-                        contentAlignment = Alignment.Center,
+                    SmallStageButton(LucideIcons.RotateCw, "Replay") { replayKey++ }
+                    SmallStageButton(
+                        if (config.applyThemeBg) LucideIcons.EyeOff else LucideIcons.Image,
+                        if (config.applyThemeBg) "No BG" else "Show BG",
                     ) {
-                        Glyph(LucideIcons.RotateCw, Color.White, size = 16.dp, description = "Replay animation")
-                    }
-                    Text("Replay", style = Type.Tiny.copy(color = Palette.TextSecondary))
-                    if (captionIds.isEmpty()) {
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF252530))
-                                .clickable { vm.panel = Panel.Captions }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                        ) {
-                            Text("Auto Cap", style = Type.Tiny.copy(color = Palette.Accent, fontWeight = FontWeight.SemiBold))
+                        val next = config.copy(applyThemeBg = !config.applyThemeBg, fullBackdrop = !config.applyThemeBg)
+                        config = next
+                        if (!next.applyThemeBg) {
+                            scope.launch {
+                                removeTypographyBackground(vm).onSuccess { vm.message = it }
+                            }
                         }
                     }
                 }
@@ -291,25 +315,26 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF16161C))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .background(Color(0xFFFAF6F0))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf("Themes (30)", "Font & Style", "Edit All (${captionIds.size})").forEachIndexed { idx, label ->
+                listOf("Themes (${TYPOGRAPHY_THEMES.size})", "Font & BG", "Edit Words (${captionIds.size})").forEachIndexed { idx, label ->
                     val on = tab == idx
                     Box(
                         Modifier
                             .weight(1f)
                             .height(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (on) Color(0xFFC8102E) else Color(0xFF252530))
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (on) Color(0xFFD61334) else Color.White)
+                            .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(20.dp))
                             .clickable { tab = idx },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             label,
                             style = Type.Small.copy(
-                                color = if (on) Color.White else Palette.TextSecondary,
+                                color = if (on) Color.White else Color(0xFF33292C),
                                 fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                             ),
                             maxLines = 1,
@@ -318,17 +343,32 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                 }
             }
 
-            // Main Body Content
+            // Main Content
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
-                    0 -> ThemesGridTab(
+                    0 -> StyleStoreThemesTab(
                         category = category,
                         onCategory = { category = it },
                         selectedName = config.themeName,
                         fonts = allFonts,
                         config = config,
-                        onConfig = { config = it },
-                        onSelectTheme = { theme ->
+                        onConfig = { config = it; replayKey++ },
+                        onUseTheme = { theme ->
+                            val next = TypographyConfig.fromTheme(theme).copy(
+                                applyThemeBg = config.applyThemeBg,
+                                fullBackdrop = config.fullBackdrop,
+                                bigWordLayout = config.bigWordLayout,
+                            )
+                            config = next
+                            replayKey++
+                            scope.launch {
+                                applying = true
+                                val res = applyTypographyTheme(context, vm, next, createSampleIfEmpty = captionIds.isEmpty())
+                                applying = false
+                                res.onSuccess { vm.message = it }.onFailure { vm.message = it.message ?: "Error" }
+                            }
+                        },
+                        onSelectPreview = { theme ->
                             config = TypographyConfig.fromTheme(theme).copy(
                                 applyThemeBg = config.applyThemeBg,
                                 fullBackdrop = config.fullBackdrop,
@@ -337,17 +377,29 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                             replayKey++
                         },
                     )
-                    1 -> FontAndStyleTab(
+                    1 -> FontAndBackgroundTab(
                         config = config,
                         onConfig = { config = it; replayKey++ },
                         fonts = allFonts,
                         onImportFont = {
                             fontPicker.launch(arrayOf("font/ttf", "font/otf", "font/sfnt", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream"))
                         },
+                        onRemoveVideoBg = {
+                            config = config.copy(applyThemeBg = false, fullBackdrop = false)
+                            scope.launch {
+                                removeTypographyBackground(vm).onSuccess { vm.message = it }.onFailure { vm.message = it.message ?: "Failed" }
+                            }
+                        },
+                        onRemoveTextPlate = {
+                            config = config.copy(plateColor = "", highlight = if (config.highlight == "box") "" else config.highlight)
+                            replayKey++
+                        },
                     )
-                    else -> EditAllTextTab(
+                    else -> PerWordEditTab(
                         vm = vm,
                         captionIds = captionIds,
+                        activeClipId = activeClipId,
+                        onActiveClip = { activeClipId = it },
                         config = config,
                         onConfig = { config = it; replayKey++ },
                         onOpenFullStyle = { id -> vm.panel = Panel.Text(id) },
@@ -359,34 +411,35 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF16161C))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .background(Color.White)
+                    .border(1.dp, Color(0xFFEDE4DA))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (captionIds.isEmpty()) {
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF282834))
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color(0xFFF3ECE4))
                             .clickable(enabled = !applying) { vm.panel = Panel.Captions },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("Auto Captions", style = Type.BodyStrong.copy(color = Color.White, fontSize = 14.sp))
+                        Text("Auto Captions", style = Type.BodyStrong.copy(color = Color(0xFF1B1620), fontSize = 14.sp))
                     }
                     Box(
                         Modifier
                             .weight(1.4f)
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFFC8102E))
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color(0xFFD61334))
                             .clickable(enabled = !applying) { applyNow(createSampleIfEmpty = true, closeAfter = true) },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (applying) {
-                            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                         } else {
                             Text("Create Typography Video", style = Type.BodyStrong.copy(color = Color.White, fontSize = 14.sp))
                         }
@@ -395,31 +448,28 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFFC8102E))
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color(0xFFD61334))
                             .clickable(enabled = !applying) { applyNow(createSampleIfEmpty = false, closeAfter = false) },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (applying) {
-                            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                         } else {
-                            Text(
-                                "Apply Theme to All (${captionIds.size})",
-                                style = Type.BodyStrong.copy(color = Color.White, fontSize = 15.sp),
-                            )
+                            Text("Apply to All (${captionIds.size})", style = Type.BodyStrong.copy(color = Color.White, fontSize = 14.sp))
                         }
                     }
                     Box(
                         Modifier
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Palette.Accent)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color(0xFF1B1620))
                             .clickable(enabled = !applying) { applyNow(createSampleIfEmpty = false, closeAfter = true) }
-                            .padding(horizontal = 18.dp),
+                            .padding(horizontal = 20.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("Done", style = Type.BodyStrong.copy(color = Palette.OnAccent, fontSize = 15.sp))
+                        Text("Done", style = Type.BodyStrong.copy(color = Color.White, fontSize = 14.sp))
                     }
                 }
             }
@@ -427,72 +477,91 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
     }
 }
 
-/** Tab 0: Category bar + 3-column grid of all 30 live-styled 9:16 theme cards + layout toggles. */
 @Composable
-private fun ThemesGridTab(
+private fun SmallStageButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
+        Box(
+            Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF2B252B)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Glyph(icon, Color.White, size = 15.dp, description = label)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(label, style = Type.Tiny.copy(color = Color(0xFFD7CFD4), fontSize = 9.sp))
+    }
+}
+
+/** Tab 0: Style Store matching screenshots 1–7 (unique fonts, procedural artwork, descriptions, Use buttons). */
+@Composable
+private fun StyleStoreThemesTab(
     category: String,
     onCategory: (String) -> Unit,
     selectedName: String,
     fonts: Map<String, FontFamily?>,
     config: TypographyConfig,
     onConfig: (TypographyConfig) -> Unit,
-    onSelectTheme: (TypographyTheme) -> Unit,
+    onUseTheme: (TypographyTheme) -> Unit,
+    onSelectPreview: (TypographyTheme) -> Unit,
 ) {
     val shown = remember(category) {
         if (category == "All") TYPOGRAPHY_THEMES else TYPOGRAPHY_THEMES.filter { it.category == category }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // Category pills (matching mr-haque-style-store nav)
+        // Category chips matching screenshots
         Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TYPOGRAPHY_CATEGORIES.forEach { cat ->
                 val on = cat == category
+                val emoji = when (cat) {
+                    "All" -> "✨ "
+                    "Love" -> "❤️ "
+                    "Shaadi" -> "💍 "
+                    "Sad" -> "💔 "
+                    "Motivation" -> "🔥 "
+                    "Bhakti" -> "🙏 "
+                    "Birthday" -> "🎉 "
+                    "Festival" -> "🪔 "
+                    "Business" -> "💼 "
+                    else -> ""
+                }
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(30.dp))
-                        .background(if (on) Color(0xFFC8102E) else Color.Transparent)
-                        .border(1.dp, Color(0xFFC8102E), RoundedCornerShape(30.dp))
+                        .background(if (on) Color(0xFFD61334) else Color.White)
+                        .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(30.dp))
                         .clickable { onCategory(cat) }
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                 ) {
                     Text(
-                        cat,
-                        style = Type.Small.copy(
-                            color = if (on) Color.White else Color(0xFFFF7A90),
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        "$emoji$cat",
+                        style = Type.Small.copy(color = if (on) Color.White else Color(0xFF2B2225), fontWeight = FontWeight.SemiBold),
                     )
                 }
             }
         }
 
-        // Quick video options
+        // Video background & layout switches
         Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 10.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TogglePill("Theme BG", config.applyThemeBg) { onConfig(config.copy(applyThemeBg = it)) }
-            TogglePill("Full Backdrop", config.fullBackdrop) { onConfig(config.copy(fullBackdrop = it, applyThemeBg = if (it) true else config.applyThemeBg)) }
-            TogglePill("Big Word 3-Line", config.bigWordLayout) { onConfig(config.copy(bigWordLayout = it)) }
-            TogglePill("Word Reveal", config.wordReveal) { onConfig(config.copy(wordReveal = it)) }
+            LightTogglePill("Theme BG", config.applyThemeBg) { onConfig(config.copy(applyThemeBg = it)) }
+            LightTogglePill("Cover Video", config.fullBackdrop) { onConfig(config.copy(fullBackdrop = it, applyThemeBg = if (it) true else config.applyThemeBg)) }
+            LightTogglePill("Big Word 3-Line", config.bigWordLayout) { onConfig(config.copy(bigWordLayout = it)) }
+            LightTogglePill("Word Reveal", config.wordReveal) { onConfig(config.copy(wordReveal = it)) }
         }
 
-        // 3-column grid of theme cards
+        Spacer(Modifier.height(6.dp))
+
+        // 3-column Style Store grid (exact look of attached screenshots!)
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             shown.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { theme ->
                         val on = theme.name == selectedName
                         Column(Modifier.weight(1f)) {
@@ -508,19 +577,47 @@ private fun ThemesGridTab(
                                     .fillMaxWidth()
                                     .aspectRatio(9f / 16f)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .then(if (on) Modifier.border(2.5.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier)
-                                    .clickable { onSelectTheme(theme) },
+                                    .then(
+                                        if (on) Modifier.border(2.5.dp, Color(0xFFD61334), RoundedCornerShape(12.dp))
+                                        else Modifier.border(1.dp, Color(0x22000000), RoundedCornerShape(12.dp)),
+                                    )
+                                    .clickable { onSelectPreview(theme) },
                             )
                             Text(
                                 theme.name,
-                                style = Type.Tiny.copy(
-                                    color = if (on) Color.White else Palette.TextSecondary,
-                                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                                ),
+                                style = Type.Small.copy(color = Color(0xFF1B1620), fontWeight = FontWeight.Bold, fontSize = 12.sp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 4.dp),
+                                modifier = Modifier.padding(top = 5.dp),
                             )
+                            Text(
+                                theme.description,
+                                style = Type.Tiny.copy(color = Color(0xFF7B6F71), fontSize = 10.sp, lineHeight = 12.sp),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "${theme.fontFamily.substringBefore(" ")} · ${theme.animation}",
+                                style = Type.Tiny.copy(color = Color(0xFF9C1B38), fontSize = 9.sp, fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp, bottom = 5.dp),
+                            )
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(30.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (on) Color(0xFFD61334) else Color.White)
+                                    .border(1.dp, Color(0xFFD61334), RoundedCornerShape(16.dp))
+                                    .clickable { onUseTheme(theme) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    if (on) "Using" else "Use",
+                                    style = Type.Tiny.copy(color = if (on) Color.White else Color(0xFFD61334), fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                                )
+                            }
                         }
                     }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -530,167 +627,15 @@ private fun ThemesGridTab(
     }
 }
 
-/** Tab 1: Font picker (6 Google Fonts + 30 CapCraft fonts + Import), highlight, animation, colors, decor. */
+/** Tab 1: Complete Font picker (36 fonts + custom TTF), Background Remove / Color / Artwork, Text Box Remove / Color, 14 Animations. */
 @Composable
-private fun FontAndStyleTab(
+private fun FontAndBackgroundTab(
     config: TypographyConfig,
     onConfig: (TypographyConfig) -> Unit,
     fonts: Map<String, FontFamily?>,
     onImportFont: () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        SectionLabel("Hindi / Typography Fonts")
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // Import custom TTF/OTF
-            Box(
-                Modifier
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF282834))
-                    .border(1.dp, Palette.Accent, RoundedCornerShape(10.dp))
-                    .clickable(onClick = onImportFont)
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("+ Import TTF", style = Type.Small.copy(color = Palette.Accent, fontWeight = FontWeight.Bold))
-            }
-            TYPOGRAPHY_FONTS.forEach { font ->
-                val on = config.fontFamily.equals(font.family, ignoreCase = true)
-                Box(
-                    Modifier
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (on) Color(0xFFC8102E) else Color(0xFF23232D))
-                        .border(1.dp, if (on) Color.White else Color(0xFF3A3A4A), RoundedCornerShape(10.dp))
-                        .clickable { onConfig(config.copy(fontFamily = font.family, fontWeight = font.defaultWeight)) }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        font.family,
-                        fontFamily = fonts[font.family],
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                }
-            }
-        }
-
-        SectionLabel("More CapCraft Fonts")
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FONTS.forEach { fam ->
-                val on = config.fontFamily.equals(fam, ignoreCase = true)
-                Box(
-                    Modifier
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (on) Color(0xFFC8102E) else Color(0xFF23232D))
-                        .clickable { onConfig(config.copy(fontFamily = fam)) }
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(fam, fontFamily = fonts[fam], fontSize = 13.sp, color = Color.White, maxLines = 1)
-                }
-            }
-        }
-
-        SectionLabel("Highlight Style")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TYPOGRAPHY_HIGHLIGHTS.forEach { (key, label) ->
-                val on = config.highlight == key
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (on) Color(0xFFC8102E) else Color(0xFF23232D))
-                        .clickable { onConfig(config.copy(highlight = key)) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, style = Type.Small.copy(color = Color.White, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
-                }
-            }
-        }
-
-        SectionLabel("Animation Style")
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TYPOGRAPHY_ANIMATIONS.forEach { anim ->
-                val on = config.animation == anim
-                Box(
-                    Modifier
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (on) Color(0xFFC8102E) else Color(0xFF23232D))
-                        .clickable { onConfig(config.copy(animation = anim, wordReveal = anim == "write")) }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(anim.replaceFirstChar { it.uppercase() }, style = Type.Small.copy(color = Color.White))
-                }
-            }
-        }
-
-        SectionLabel("Decor Particles")
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TYPOGRAPHY_DECORS.forEach { d ->
-                val on = config.decor == d
-                Box(
-                    Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(if (on) Color(0xFFC8102E) else Color(0xFF23232D))
-                        .border(1.dp, if (on) Color.White else Color.Transparent, CircleShape)
-                        .clickable { onConfig(config.copy(decor = d)) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(if (d.isEmpty()) "Off" else d, fontSize = if (d.isEmpty()) 11.sp else 18.sp, color = Color.White)
-                }
-            }
-        }
-
-        SectionLabel("Text Color")
-        ColorSwatchRow(TYPO_ACCENT_SWATCHES, config.textColor) { onConfig(config.copy(textColor = it)) }
-
-        SectionLabel("Accent / Highlight Color")
-        ColorSwatchRow(TYPO_ACCENT_SWATCHES, config.accentColor) { onConfig(config.copy(accentColor = it)) }
-
-        SectionLabel("Theme Background Center Color (BG 1)")
-        ColorSwatchRow(TYPO_BG_SWATCHES, config.bg1) { onConfig(config.copy(bg1 = it, applyThemeBg = true)) }
-
-        SectionLabel("Theme Background Outer Color (BG 2)")
-        ColorSwatchRow(TYPO_BG_SWATCHES, config.bg2) { onConfig(config.copy(bg2 = it, applyThemeBg = true)) }
-
-        Spacer(Modifier.height(10.dp))
-    }
-}
-
-/** Tab 2: Global text formatting controls + inline editing for ALL captions + add/delete/full style per line. */
-@Composable
-private fun EditAllTextTab(
-    vm: EditorViewModel,
-    captionIds: List<String>,
-    config: TypographyConfig,
-    onConfig: (TypographyConfig) -> Unit,
-    onOpenFullStyle: (String) -> Unit,
+    onRemoveVideoBg: () -> Unit,
+    onRemoveTextPlate: () -> Unit,
 ) {
     Column(
         Modifier
@@ -699,169 +644,443 @@ private fun EditAllTextTab(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Global text controls
-        SectionLabel("Text Formatting (All Captions)")
+        // Video Background Remove & Color Change section
+        SectionTitle("Video Background")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ToggleChip("B", config.fontWeight >= 700, Modifier.weight(1f)) {
-                onConfig(config.copy(fontWeight = if (it) 800 else 400))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (!config.applyThemeBg) Color(0xFF1B1620) else Color.White)
+                    .border(1.dp, Color(0xFFD61334), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onRemoveVideoBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (!config.applyThemeBg) "✓ BG Removed" else "Remove Video BG",
+                    style = Type.Small.copy(color = if (!config.applyThemeBg) Color.White else Color(0xFFD61334), fontWeight = FontWeight.Bold),
+                )
             }
-            ToggleChip("I", config.italic, Modifier.weight(1f)) { onConfig(config.copy(italic = it)) }
-            ToggleChip("U", config.underline, Modifier.weight(1f)) { onConfig(config.copy(underline = it)) }
-            ToggleChip("S", config.strikethrough, Modifier.weight(1f)) { onConfig(config.copy(strikethrough = it)) }
-            ToggleChip("Shadow", config.shadow, Modifier.weight(1.4f)) { onConfig(config.copy(shadow = it)) }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (config.applyThemeBg) Color(0xFFD61334) else Color.White)
+                    .border(1.dp, Color(0xFFD61334), RoundedCornerShape(12.dp))
+                    .clickable { onConfig(config.copy(applyThemeBg = true, fullBackdrop = true)) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Theme BG On",
+                    style = Type.Small.copy(color = if (config.applyThemeBg) Color.White else Color(0xFFD61334), fontWeight = FontWeight.Bold),
+                )
+            }
+        }
+        Text("Background Color 1 (Center)", style = Type.Tiny.copy(color = Color(0xFF6B5E5E)))
+        LightColorRow(TYPO_BG_SWATCHES, config.bg1, showRemove = false, onRemove = {}) {
+            onConfig(config.copy(bg1 = it, applyThemeBg = true, fullBackdrop = true))
+        }
+        Text("Background Color 2 (Outer)", style = Type.Tiny.copy(color = Color(0xFF6B5E5E)))
+        LightColorRow(TYPO_BG_SWATCHES, config.bg2, showRemove = false, onRemove = {}) {
+            onConfig(config.copy(bg2 = it, applyThemeBg = true, fullBackdrop = true))
         }
 
-        // Alignment & Case
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("left" to "Left", "center" to "Center", "right" to "Right").forEach { (a, label) ->
-                ToggleChip(label, config.align == a, Modifier.weight(1f)) { onConfig(config.copy(align = a)) }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "Aa", 1 to "AA", 2 to "aa", 3 to "Title").forEach { (m, label) ->
-                ToggleChip(label, config.caseMode == m, Modifier.weight(1f)) { onConfig(config.copy(caseMode = m)) }
+        SectionTitle("Background Design Artwork")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TYPOGRAPHY_ART_STYLES.forEach { (key, label) ->
+                val on = config.artStyle == key
+                Box(
+                    Modifier
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (on) Color(0xFFD61334) else Color.White)
+                        .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(18.dp))
+                        .clickable { onConfig(config.copy(artStyle = key, applyThemeBg = true, fullBackdrop = true)) }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = Type.Tiny.copy(color = if (on) Color.White else Color(0xFF2B2225), fontWeight = FontWeight.SemiBold))
+                }
             }
         }
 
-        LabeledSlider("Font Size", config.fontSize, 0.03f..0.14f, "${(config.fontSize * 1000).roundToInt()}") {
-            onConfig(config.copy(fontSize = it))
+        // Text Box / Plate Background Remove & Color Change
+        SectionTitle("Text Box Background (Remove / Color)")
+        LightColorRow(TYPO_ACCENT_SWATCHES, config.plateColor, showRemove = true, onRemove = onRemoveTextPlate) {
+            onConfig(config.copy(plateColor = it, highlight = "box"))
         }
-        LabeledSlider("Line Height", config.lineHeight, 0.85f..2.2f, "%.2fx".format(config.lineHeight)) {
-            onConfig(config.copy(lineHeight = it))
-        }
-        LabeledSlider("Letter Spacing", config.tracking, -0.005f..0.03f, "%.3f".format(config.tracking)) {
-            onConfig(config.copy(tracking = it))
-        }
-        LabeledSlider("Outline Width", config.strokeWidth, 0f..0.015f, "%.3f".format(config.strokeWidth)) {
-            onConfig(config.copy(strokeWidth = it))
-        }
-        if (config.strokeWidth > 0.0005f) {
-            ColorSwatchRow(TYPO_ACCENT_SWATCHES, config.strokeColor) { onConfig(config.copy(strokeColor = it)) }
-        }
-        if (config.highlight == "box") {
-            LabeledSlider("Box Radius", config.bgRadius, 0f..0.06f, "%.3f".format(config.bgRadius)) {
+        if (config.plateColor.isNotBlank() || config.highlight == "box") {
+            LightSlider("Box Radius", config.bgRadius, 0f..0.06f, "%.3f".format(config.bgRadius)) {
                 onConfig(config.copy(bgRadius = it))
             }
-            LabeledSlider("Box Padding X", config.bgPaddingX, 0f..0.08f, "%.3f".format(config.bgPaddingX)) {
+            LightSlider("Box Padding X", config.bgPaddingX, 0f..0.08f, "%.3f".format(config.bgPaddingX)) {
                 onConfig(config.copy(bgPaddingX = it))
             }
         }
 
-        // Caption Lines List
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel("Edit All Caption Lines (${captionIds.size})", Modifier.weight(1f))
+        // Fonts (Hindi + English Display/Serif/Script/Bold)
+        SectionTitle("Hindi / Devanagari Fonts")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Palette.Accent)
-                    .clickable {
-                        val endUs = captionIds.mapNotNull { vm.clip(it)?.let { c -> c.startUs + c.durationUs } }.maxOrNull() ?: vm.playhead
-                        val newText = JSONObject()
-                            .put("content", "New caption line")
-                            .put("fontFamily", config.fontFamily)
-                            .put("fontSize", config.fontSize.toDouble())
-                            .put("fontWeight", config.fontWeight)
-                            .put("color", config.textColor)
-                        vm.edit {
-                            val v = addText(endUs, 2_500_000L, newText.toString())
-                            val created = v.createdId
-                            if (created.isNotEmpty()) {
-                                val nextIds = JSONArray(captionIds).put(created)
-                                applyBatch(JSONArray().put(JSONObject().put("op", "setTimelineExtra").put("key", "capcraftCaptions").put("value", nextIds)).toString())
-                            } else {
-                                v
-                            }
-                        }
-                    }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White)
+                    .border(1.5.dp, Color(0xFFD61334), RoundedCornerShape(10.dp))
+                    .clickable(onClick = onImportFont)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Text("+ Add Line", style = Type.Tiny.copy(color = Palette.OnAccent, fontWeight = FontWeight.Bold))
+                Text("+ Import TTF", style = Type.Small.copy(color = Color(0xFFD61334), fontWeight = FontWeight.Bold))
+            }
+            TYPOGRAPHY_FONTS.forEach { font ->
+                val on = config.fontFamily.equals(font.family, ignoreCase = true)
+                Box(
+                    Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (on) Color(0xFFD61334) else Color.White)
+                        .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(10.dp))
+                        .clickable { onConfig(config.copy(fontFamily = font.family, fontWeight = font.defaultWeight)) }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(font.family, fontFamily = fonts[font.family], fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else Color(0xFF1B1620))
+                }
             }
         }
 
-        if (captionIds.isEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF1D1D26))
-                    .padding(20.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "No captions yet. Tap \"Auto Captions\" or \"Create Typography Video\" below.",
-                    style = Type.Small.copy(color = Palette.TextSecondary),
-                    textAlign = TextAlign.Center,
-                )
-            }
-        } else {
-            captionIds.forEachIndexed { idx, id ->
-                val clip = vm.clip(id) ?: return@forEachIndexed
-                val style = remember(id, vm.timeline?.revision) { vm.clipJson(id)?.optJSONObject("text") ?: JSONObject() }
-                var words by remember(id) { mutableStateOf(style.optString("content")) }
-                Column(
+        SectionTitle("Display, Serif, Script & Poster Fonts")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FONTS.forEach { fam ->
+                val on = config.fontFamily.equals(fam, ignoreCase = true)
+                Box(
                     Modifier
-                        .fillMaxWidth()
+                        .height(40.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF1D1D26))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .background(if (on) Color(0xFFD61334) else Color.White)
+                        .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(10.dp))
+                        .clickable { onConfig(config.copy(fontFamily = fam)) }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "#${idx + 1} · ${clock(clip.startUs)}",
-                            style = Type.Tiny.copy(color = Palette.Accent, fontWeight = FontWeight.Bold),
-                            modifier = Modifier.clickable { vm.selected = id; vm.scrub(clip.startUs) },
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            "Full Style",
-                            style = Type.Tiny.copy(color = Color.White, fontWeight = FontWeight.SemiBold),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF333342))
-                                .clickable { vm.selected = id; onOpenFullStyle(id) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
+                    Text(fam, fontFamily = fonts[fam], fontSize = 13.sp, color = if (on) Color.White else Color(0xFF1B1620), maxLines = 1)
+                }
+            }
+        }
+
+        SectionTitle("Highlight Style")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TYPOGRAPHY_HIGHLIGHTS.forEach { (key, label) ->
+                val on = config.highlight == key
+                Box(
+                    Modifier
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (on) Color(0xFFD61334) else Color.White)
+                        .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(10.dp))
+                        .clickable {
+                            onConfig(
+                                config.copy(
+                                    highlight = key,
+                                    plateColor = if (key == "box") config.plateColor.ifBlank { config.accentColor } else "",
+                                ),
+                            )
+                        }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = Type.Small.copy(color = if (on) Color.White else Color(0xFF2B2225), fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
+                }
+            }
+        }
+
+        SectionTitle("Animation Style (14)")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TYPOGRAPHY_ANIMATIONS.forEach { anim ->
+                val on = config.animation == anim
+                Box(
+                    Modifier
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (on) Color(0xFFD61334) else Color.White)
+                        .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(18.dp))
+                        .clickable { onConfig(config.copy(animation = anim, wordReveal = anim == "write")) }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(anim.replaceFirstChar { it.uppercase() }, style = Type.Tiny.copy(color = if (on) Color.White else Color(0xFF2B2225), fontWeight = FontWeight.SemiBold))
+                }
+            }
+        }
+
+        SectionTitle("Text Color")
+        LightColorRow(TYPO_ACCENT_SWATCHES, config.textColor, showRemove = false, onRemove = {}) { onConfig(config.copy(textColor = it)) }
+
+        SectionTitle("Accent / Big Word Color")
+        LightColorRow(TYPO_ACCENT_SWATCHES, config.accentColor, showRemove = false, onRemove = {}) { onConfig(config.copy(accentColor = it)) }
+
+        SectionTitle("Extra Decor Emoji Particles")
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TYPOGRAPHY_DECORS.forEach { d ->
+                val on = config.decor == d
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(if (on) Color(0xFFD61334) else Color.White)
+                        .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), CircleShape)
+                        .clickable { onConfig(config.copy(decor = d, applyThemeBg = true)) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (d.isEmpty()) "Off" else d, fontSize = if (d.isEmpty()) 10.sp else 17.sp, color = if (on) Color.White else Color(0xFF2B2225))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+/** Tab 2: Alfaaz-style "Tap a word to change just that word" editor + full global text controls (matching screenshot 8!). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PerWordEditTab(
+    vm: EditorViewModel,
+    captionIds: List<String>,
+    activeClipId: String?,
+    onActiveClip: (String) -> Unit,
+    config: TypographyConfig,
+    onConfig: (TypographyConfig) -> Unit,
+    onOpenFullStyle: (String) -> Unit,
+) {
+    val activeId = activeClipId ?: captionIds.firstOrNull()
+    val clipJson = remember(activeId, vm.timeline?.revision) { activeId?.let { vm.clipJson(it) } }
+    val textObj = remember(clipJson) { clipJson?.optJSONObject("text") ?: JSONObject() }
+    val content = textObj.optString("content")
+    val words = remember(content) { Regex("\\S+").findAll(content).map { it.value }.toList() }
+
+    // -1 = All words in caption; >=0 = specific word index
+    var selectedWordIdx by remember(activeId, words.size) { mutableIntStateOf(-1) }
+    var draft by remember(activeId, selectedWordIdx, content) {
+        mutableStateOf(if (selectedWordIdx in words.indices) words[selectedWordIdx] else content)
+    }
+    var wordScale by remember(activeId, selectedWordIdx) { mutableFloatStateOf(1.3f) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Quick action icons (matching screenshot 8 toolbar: Add Line, Remove, Full Style)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LightActionButton(LucideIcons.Plus, "Add Line", Modifier.weight(1f)) {
+                val endUs = captionIds.mapNotNull { vm.clip(it)?.let { c -> c.startUs + c.durationUs } }.maxOrNull() ?: vm.playhead
+                val newText = JSONObject()
+                    .put("content", "New caption line")
+                    .put("fontFamily", config.fontFamily)
+                    .put("fontSize", config.fontSize.toDouble())
+                    .put("fontWeight", config.fontWeight)
+                    .put("color", config.textColor)
+                vm.edit {
+                    val v = addText(endUs, 2_500_000L, newText.toString())
+                    val created = v.createdId
+                    if (created.isNotEmpty()) {
+                        val nextIds = JSONArray(captionIds).put(created)
+                        onActiveClip(created)
+                        applyBatch(JSONArray().put(JSONObject().put("op", "setTimelineExtra").put("key", "capcraftCaptions").put("value", nextIds)).toString())
+                    } else {
+                        v
+                    }
+                }
+            }
+            if (activeId != null) {
+                LightActionButton(LucideIcons.Sparkles, "Full Style", Modifier.weight(1f)) {
+                    vm.selected = activeId
+                    onOpenFullStyle(activeId)
+                }
+                LightActionButton(LucideIcons.Trash, "Remove", Modifier.weight(1f)) {
+                    val rest = JSONArray(captionIds.filter { it != activeId })
+                    vm.edit {
+                        delete(listOf(activeId))
+                        applyBatch(JSONArray().put(JSONObject().put("op", "setTimelineExtra").put("key", "capcraftCaptions").put("value", rest)).toString())
+                    }
+                }
+            }
+        }
+
+        if (activeId != null) {
+            // Caption selector strip
+            if (captionIds.size > 1) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    captionIds.forEachIndexed { idx, id ->
+                        val c = vm.clip(id)
+                        val on = id == activeId
                         Box(
                             Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    val rest = JSONArray(captionIds.filter { it != id })
-                                    vm.edit {
-                                        delete(listOf(id))
-                                        applyBatch(JSONArray().put(JSONObject().put("op", "setTimelineExtra").put("key", "capcraftCaptions").put("value", rest)).toString())
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (on) Color(0xFF1B1620) else Color.White)
+                                .border(1.dp, if (on) Color(0xFF1B1620) else Color(0xFFE5DCD1), RoundedCornerShape(10.dp))
+                                .clickable { onActiveClip(id); vm.selected = id; c?.let { vm.scrub(it.startUs) } }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
-                            Glyph(LucideIcons.Trash, Color(0xFFFF6B6B), size = 16.dp, description = "Delete line")
+                            Text(
+                                "#${idx + 1} ${c?.let { clock(it.startUs) } ?: ""}",
+                                style = Type.Tiny.copy(color = if (on) Color.White else Color(0xFF33292C), fontWeight = FontWeight.Bold),
+                            )
                         }
                     }
-                    BasicTextField(
-                        value = words,
-                        onValueChange = {
-                            words = it
-                            vm.patch(id, JSONObject().put("text", JSONObject(style.toString()).put("content", it)), gesture = "typo-edit-all")
-                        },
-                        textStyle = Type.Body.copy(color = Color.White, fontSize = 14.sp),
-                        cursorBrush = SolidColor(Palette.Accent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF282834))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                    )
                 }
+            }
+
+            // Inline edit box + Save button (exact layout of screenshot 8!)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    textStyle = Type.Body.copy(color = Color(0xFF1B1620), fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                    cursorBrush = SolidColor(Color(0xFFD61334)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White)
+                        .border(1.dp, Color(0xFFE5DCD1), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                )
+                Box(
+                    Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0xFFD61334))
+                        .clickable {
+                            if (selectedWordIdx in words.indices) {
+                                replaceWordInCaption(vm, activeId, selectedWordIdx, draft.trim().ifEmpty { words[selectedWordIdx] })
+                            } else {
+                                vm.patch(activeId, JSONObject().put("text", JSONObject(textObj.toString()).put("content", draft)), gesture = "edit-caption")
+                            }
+                            vm.message = "Saved"
+                        }
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Save", style = Type.BodyStrong.copy(color = Color.White, fontSize = 14.sp))
+                }
+            }
+
+            // "Tap a word to change just that word" chips (matching screenshot 8!)
+            Text("Tap a word to change just that word", style = Type.Small.copy(color = Color(0xFF6B5E5E)))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val allOn = selectedWordIdx == -1
+                WordChip("All", allOn) { selectedWordIdx = -1 }
+                words.forEachIndexed { idx, w ->
+                    WordChip(w, selectedWordIdx == idx) { selectedWordIdx = idx }
+                }
+            }
+
+            // Per-word or All text color
+            val scopeLabel = if (selectedWordIdx in words.indices) "\"${words[selectedWordIdx]}\"" else "All words"
+            SectionTitle("Text colour · $scopeLabel")
+            LightColorRow(
+                swatches = TYPO_ACCENT_SWATCHES,
+                selectedHex = if (selectedWordIdx == -1) config.textColor else "",
+                showRemove = true,
+                onRemove = {
+                    if (selectedWordIdx in words.indices) {
+                        applyWordStyleRun(vm, activeId, selectedWordIdx, clear = true)
+                    } else {
+                        onConfig(config.copy(textColor = "#ffffff"))
+                    }
+                },
+            ) { hex ->
+                if (selectedWordIdx in words.indices) {
+                    applyWordStyleRun(vm, activeId, selectedWordIdx, colorHex = hex)
+                } else {
+                    onConfig(config.copy(textColor = hex))
+                    vm.patch(activeId, JSONObject().put("text", JSONObject(textObj.toString()).put("color", hex)), gesture = "all-color")
+                }
+            }
+
+            // Per-word style toggles & scale slider
+            if (selectedWordIdx in words.indices) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LightToggleChip("B", false, Modifier.weight(1f)) {
+                        applyWordStyleRun(vm, activeId, selectedWordIdx, fontWeight = 900)
+                    }
+                    LightToggleChip("I", false, Modifier.weight(1f)) {
+                        applyWordStyleRun(vm, activeId, selectedWordIdx, italic = true)
+                    }
+                    LightToggleChip("U", false, Modifier.weight(1f)) {
+                        applyWordStyleRun(vm, activeId, selectedWordIdx, underline = true)
+                    }
+                    LightToggleChip("S", false, Modifier.weight(1f)) {
+                        applyWordStyleRun(vm, activeId, selectedWordIdx, strikethrough = true)
+                    }
+                    LightToggleChip("Reset", false, Modifier.weight(1.3f)) {
+                        applyWordStyleRun(vm, activeId, selectedWordIdx, clear = true)
+                    }
+                }
+                LightSlider("Word Size ($scopeLabel)", wordScale, 0.6f..2.4f, "%.2fx".format(wordScale)) { v ->
+                    wordScale = v
+                    applyWordStyleRun(vm, activeId, selectedWordIdx, fontScale = v.toDouble())
+                }
+            }
+        } else {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, Color(0xFFE5DCD1), RoundedCornerShape(14.dp)).padding(20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("No captions yet. Tap \"+ Add Line\" above or \"Create Typography Video\" below.", style = Type.Small.copy(color = Color(0xFF6B5E5E)), textAlign = TextAlign.Center)
+            }
+        }
+
+        // Global Formatting (All Captions)
+        SectionTitle("All Captions Formatting")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LightToggleChip("B", config.fontWeight >= 700, Modifier.weight(1f)) {
+                onConfig(config.copy(fontWeight = if (config.fontWeight >= 700) 400 else 800))
+            }
+            LightToggleChip("I", config.italic, Modifier.weight(1f)) { onConfig(config.copy(italic = !config.italic)) }
+            LightToggleChip("U", config.underline, Modifier.weight(1f)) { onConfig(config.copy(underline = !config.underline)) }
+            LightToggleChip("S", config.strikethrough, Modifier.weight(1f)) { onConfig(config.copy(strikethrough = !config.strikethrough)) }
+            LightToggleChip("Shadow", config.shadow, Modifier.weight(1.4f)) { onConfig(config.copy(shadow = !config.shadow)) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("left" to "Left", "center" to "Center", "right" to "Right").forEach { (a, label) ->
+                LightToggleChip(label, config.align == a, Modifier.weight(1f)) { onConfig(config.copy(align = a)) }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "Aa", 1 to "AA", 2 to "aa", 3 to "Title").forEach { (m, label) ->
+                LightToggleChip(label, config.caseMode == m, Modifier.weight(1f)) { onConfig(config.copy(caseMode = m)) }
+            }
+        }
+
+        LightSlider("Font Size", config.fontSize, 0.03f..0.14f, "${(config.fontSize * 1000).roundToInt()}") {
+            onConfig(config.copy(fontSize = it))
+        }
+        LightSlider("Line Height", config.lineHeight, 0.85f..2.2f, "%.2fx".format(config.lineHeight)) {
+            onConfig(config.copy(lineHeight = it))
+        }
+        LightSlider("Letter Spacing", config.tracking, -0.005f..0.03f, "%.3f".format(config.tracking)) {
+            onConfig(config.copy(tracking = it))
+        }
+        LightSlider("Outline Width", config.strokeWidth, 0f..0.015f, "%.3f".format(config.strokeWidth)) {
+            onConfig(config.copy(strokeWidth = it))
+        }
+        if (config.strokeWidth > 0.0005f) {
+            LightColorRow(TYPO_ACCENT_SWATCHES, config.strokeColor, showRemove = true, onRemove = { onConfig(config.copy(strokeWidth = 0f)) }) {
+                onConfig(config.copy(strokeColor = it))
             }
         }
         Spacer(Modifier.height(10.dp))
     }
 }
 
-/** Live kinetic 9:16 card preview matching mr-haque-style-store-73ap9v.html. */
+/** Live kinetic card rendering exact procedural artwork + distinct font + italic/bold + 14 animations. */
 @Composable
 fun TypographyPreviewCard(
     config: TypographyConfig,
@@ -873,10 +1092,10 @@ fun TypographyPreviewCard(
     animated: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val bg1 = parseColor(config.bg1, Color(0xFFFF9BB8))
-    val bg2 = parseColor(config.bg2, Color(0xFFFFD0DC))
+    val bg1 = parseColor(config.bg1, Color(0xFF3A1404))
     val textColor = parseColor(config.textColor, Color.White)
-    val accentColor = parseColor(config.accentColor, Color(0xFF7A0C35))
+    val accentColor = parseColor(config.accentColor, Color(0xFFFF7A1A))
+    val strokeColor = parseColor(config.strokeColor, Color.Black)
 
     val progress = remember { Animatable(if (animated) 0f else 1f) }
     LaunchedEffect(replayKey, config.animation, animated) {
@@ -885,46 +1104,58 @@ fun TypographyPreviewCard(
         } else {
             while (true) {
                 progress.snapTo(0f)
-                progress.animateTo(1f, tween(durationMillis = 1200, easing = LinearEasing))
-                delay(3200)
+                progress.animateTo(1f, tween(durationMillis = 1250, easing = LinearEasing))
+                delay(3000)
             }
         }
     }
 
-    val fallTransition = rememberInfiniteTransition(label = "decor-fall")
-    val fallPhase by fallTransition.animateFloat(
+    val phaseTransition = rememberInfiniteTransition(label = "art-phase")
+    val artPhase by phaseTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(5000, easing = LinearEasing), RepeatMode.Restart),
-        label = "fall",
+        animationSpec = infiniteRepeatable(tween(5500, easing = LinearEasing), RepeatMode.Restart),
+        label = "phase",
     )
 
-    BoxWithConstraints(
-        modifier
-            .clipToBounds()
-            .background(Brush.radialGradient(listOf(bg1, bg2))),
-        contentAlignment = Alignment.Center,
-    ) {
+    BoxWithConstraints(modifier.clipToBounds()) {
         val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val hPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        val smallSp = (maxWidth.value * 0.105f).coerceIn(7f, 24f).sp
-        val bigSp = (maxWidth.value * 0.21f).coerceIn(13f, 44f).sp
+        val isWide = wPx > hPx
+        val unit = if (isWide) maxHeight.value * 0.65f else maxWidth.value
+        val smallSp = (unit * 0.105f).coerceIn(7f, 22f).sp
+        val bigSp = (unit * 0.21f).coerceIn(12f, 40f).sp
 
-        // Falling decor particles (matching HTML .fx)
-        if (config.decor.isNotBlank()) {
-            val count = if (animated) 9 else 6
-            for (i in 0 until count) {
-                val xFrac = ((i * 37) % 92) / 100f
-                val yFrac = if (animated) (fallPhase + i * 0.14f) % 1.15f - 0.10f else ((i * 29 + 7) % 90) / 100f
-                Text(
-                    config.decor,
-                    fontSize = (maxWidth.value * 0.08f).coerceIn(6f, 16f).sp,
-                    color = accentColor.copy(alpha = 0.72f),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .offset { IntOffset((xFrac * wPx).roundToInt(), (yFrac * hPx).roundToInt()) }
-                        .graphicsLayer { rotationZ = if (animated) fallPhase * 360f else (i * 35f) },
-                )
+        // Procedural artwork canvas (identical to exported PNG backdrop!)
+        Canvas(Modifier.fillMaxSize()) {
+            drawIntoCanvas { c ->
+                if (!config.applyThemeBg) {
+                    // Checkerboard showing transparent / removed background
+                    val cell = 14f
+                    val light = android.graphics.Paint().apply { color = 0xFF3A3A3E.toInt() }
+                    val dark = android.graphics.Paint().apply { color = 0xFF2B2B2E.toInt() }
+                    var y = 0f; var row = 0
+                    while (y < size.height) {
+                        var x = 0f; var col = 0
+                        while (x < size.width) {
+                            c.nativeCanvas.drawRect(x, y, x + cell, y + cell, if ((row + col) % 2 == 0) light else dark)
+                            x += cell; col++
+                        }
+                        y += cell; row++
+                    }
+                } else {
+                    drawTypographyArtwork(
+                        canvas = c.nativeCanvas,
+                        w = size.width,
+                        h = size.height,
+                        bg1Hex = config.bg1,
+                        bg2Hex = config.bg2,
+                        accentHex = config.accentColor,
+                        artStyle = config.artStyle,
+                        decor = config.decor,
+                        phase = if (animated) artPhase else 0f,
+                    )
+                }
             }
         }
 
@@ -938,14 +1169,33 @@ fun TypographyPreviewCard(
                     val s = if (p < 0.7f) (p / 0.7f) * 1.18f else 1.18f - ((p - 0.7f) / 0.3f) * 0.18f
                     scaleX = s; scaleY = s
                 }
+                "bounce" -> {
+                    alpha = (p * 2.5f).coerceIn(0f, 1f)
+                    val s = when {
+                        p < 0.4f -> (p / 0.4f) * 1.25f
+                        p < 0.65f -> 1.25f - ((p - 0.4f) / 0.25f) * 0.32f
+                        p < 0.85f -> 0.93f + ((p - 0.65f) / 0.2f) * 0.12f
+                        else -> 1.05f - ((p - 0.85f) / 0.15f) * 0.05f
+                    }
+                    scaleX = s; scaleY = s
+                }
                 "slide" -> { alpha = p; translationX = -(1f - p) * wPx * 0.6f }
-                "zoom" -> { alpha = p; val s = 2.1f - 1.1f * p; scaleX = s; scaleY = s }
+                "sweep" -> { alpha = p; translationX = -(1f - p) * wPx * 0.32f; val s = 0.85f + 0.15f * p; scaleX = s; scaleY = s }
+                "zoom" -> { alpha = p; val s = 2.0f - 1.0f * p; scaleX = s; scaleY = s }
                 "flip" -> { alpha = p; rotationX = (1f - p) * 90f }
                 "drop" -> {
                     alpha = p
-                    translationY = if (p < 0.7f) -(1f - p / 0.7f) * hPx * 0.45f else ((p - 0.7f) / 0.3f) * (1f - p) * hPx * 0.25f
+                    translationY = if (p < 0.7f) -(1f - p / 0.7f) * hPx * 0.45f else ((p - 0.7f) / 0.3f) * (1f - p) * hPx * 0.22f
                 }
                 "spin" -> { alpha = p; rotationZ = -(1f - p) * 180f; val s = 0.25f + 0.75f * p; scaleX = s; scaleY = s }
+                "swing" -> {
+                    alpha = (p * 2f).coerceIn(0f, 1f)
+                    rotationZ = sin(p * Math.PI * 3.0).toFloat() * (1f - p) * 18f
+                }
+                "wave" -> {
+                    alpha = (p * 2f).coerceIn(0f, 1f)
+                    translationY = sin(p * Math.PI * 2.5).toFloat() * (1f - p) * hPx * 0.09f
+                }
                 "blur" -> { alpha = p; val s = 1.2f - 0.2f * p; scaleX = s; scaleY = s }
                 "write" -> { alpha = p }
             }
@@ -957,7 +1207,7 @@ fun TypographyPreviewCard(
             config.strikethrough -> TextDecoration.LineThrough
             else -> TextDecoration.None
         }
-        val textAlign = when (config.align) {
+        val align = when (config.align) {
             "left" -> TextAlign.Start
             "right" -> TextAlign.End
             else -> TextAlign.Center
@@ -967,13 +1217,15 @@ fun TypographyPreviewCard(
             fontWeight = FontWeight(config.fontWeight.coerceIn(100, 900)),
             fontStyle = if (config.italic) FontStyle.Italic else FontStyle.Normal,
             textDecoration = deco,
-            textAlign = textAlign,
+            textAlign = align,
             color = textColor,
             shadow = if (config.shadow) Shadow(Color(0x99000000), Offset(1f, 2f), 4f) else null,
         )
 
+        val plateBg = if (config.plateColor.isNotBlank()) parseColor(config.plateColor) else Color.Transparent
+
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp).then(animMod),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).then(animMod),
             horizontalAlignment = when (config.align) {
                 "left" -> Alignment.Start
                 "right" -> Alignment.End
@@ -982,81 +1234,135 @@ fun TypographyPreviewCard(
             verticalArrangement = Arrangement.Center,
         ) {
             if (line1.isNotBlank()) {
-                Text(line1, style = baseStyle.copy(fontSize = smallSp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(line1, style = baseStyle.copy(fontSize = smallSp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (bigWord.isNotBlank()) {
-                val bigMod = when (config.highlight) {
-                    "box" -> Modifier.clip(RoundedCornerShape(4.dp)).background(accentColor).padding(horizontal = 5.dp, vertical = 1.dp)
+                val bigMod = when {
+                    config.highlight == "box" || config.plateColor.isNotBlank() ->
+                        Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (config.plateColor.isNotBlank()) plateBg else accentColor)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
                     else -> Modifier
                 }
                 val bigStyle = when (config.highlight) {
-                    "box" -> baseStyle.copy(fontSize = bigSp, color = bg1, fontWeight = FontWeight.ExtraBold)
-                    "glow" -> baseStyle.copy(
-                        fontSize = bigSp,
-                        color = accentColor,
-                        fontWeight = FontWeight.ExtraBold,
-                        shadow = Shadow(accentColor, Offset.Zero, if (animated) 18f else 8f),
-                    )
-                    "grad" -> baseStyle.copy(
-                        fontSize = bigSp,
-                        fontWeight = FontWeight.ExtraBold,
-                        brush = Brush.verticalGradient(listOf(Color(0xFFFFF2B0), accentColor)),
-                    )
+                    "box" -> baseStyle.copy(fontSize = bigSp, color = if (config.plateColor.isNotBlank()) textColor else bg1, fontWeight = FontWeight.ExtraBold)
+                    "glow" -> baseStyle.copy(fontSize = bigSp, color = accentColor, fontWeight = FontWeight.ExtraBold, shadow = Shadow(accentColor, Offset.Zero, if (animated) 18f else 8f))
+                    "grad" -> baseStyle.copy(fontSize = bigSp, fontWeight = FontWeight.ExtraBold, brush = Brush.verticalGradient(listOf(Color(0xFFFFF2B0), accentColor)))
+                    "underline" -> baseStyle.copy(fontSize = bigSp, color = accentColor, textDecoration = TextDecoration.Underline)
+                    "sticker" -> baseStyle.copy(fontSize = bigSp, color = accentColor, fontWeight = FontWeight.Black)
                     else -> baseStyle.copy(fontSize = bigSp, color = accentColor, fontWeight = FontWeight.ExtraBold)
                 }
                 Box(bigMod) {
+                    if (config.highlight == "sticker" || config.strokeWidth > 0.002f) {
+                        Text(bigWord, style = bigStyle.copy(color = strokeColor, drawStyle = Stroke(width = 6f), shadow = null), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                     Text(bigWord, style = bigStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (line3.isNotBlank()) {
-                Text(line3, style = baseStyle.copy(fontSize = smallSp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(line3, style = baseStyle.copy(fontSize = smallSp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
 @Composable
-private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = Type.Small.copy(color = Palette.TextSecondary, fontWeight = FontWeight.SemiBold), modifier = modifier)
+private fun SectionTitle(text: String) {
+    Text(text, style = Type.Small.copy(color = Color(0xFF1B1620), fontWeight = FontWeight.Bold))
 }
 
 @Composable
-private fun TogglePill(label: String, on: Boolean, onToggle: (Boolean) -> Unit) {
+private fun LightTogglePill(label: String, on: Boolean, onToggle: (Boolean) -> Unit) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (on) Color(0xFF2D4B3A) else Color(0xFF23232D))
-            .border(1.dp, if (on) Palette.Accent else Color(0xFF3A3A4A), RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (on) Color(0xFF1B1620) else Color.White)
+            .border(1.dp, if (on) Color(0xFF1B1620) else Color(0xFFE5DCD1), RoundedCornerShape(16.dp))
             .clickable { onToggle(!on) }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 11.dp, vertical = 5.dp),
     ) {
         Text(
             (if (on) "✓ " else "") + label,
-            style = Type.Tiny.copy(color = if (on) Color.White else Palette.TextSecondary, fontWeight = FontWeight.Medium),
+            style = Type.Tiny.copy(color = if (on) Color.White else Color(0xFF4A4040), fontWeight = FontWeight.SemiBold),
         )
     }
 }
 
 @Composable
-private fun ToggleChip(label: String, on: Boolean, modifier: Modifier = Modifier, onToggle: (Boolean) -> Unit) {
+private fun LightToggleChip(label: String, on: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
     Box(
         modifier
-            .height(38.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (on) Color(0xFFC8102E) else Color(0xFF23232D))
-            .clickable { onToggle(!on) },
+            .height(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (on) Color(0xFFD61334) else Color.White)
+            .border(1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(10.dp))
+            .clickable(onClick = onToggle),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = Type.Small.copy(color = Color.White, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
+        Text(label, style = Type.Small.copy(color = if (on) Color.White else Color(0xFF1B1620), fontWeight = if (on) FontWeight.Bold else FontWeight.Medium))
     }
 }
 
 @Composable
-private fun ColorSwatchRow(swatches: List<String>, selectedHex: String, onPick: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+private fun WordChip(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (on) Color(0xFFD61334) else Color(0xFFEEE5DA))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
     ) {
+        Text(
+            label,
+            style = Type.Small.copy(color = if (on) Color.White else Color(0xFF2B2225), fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun LightActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .border(1.dp, Color(0xFFE5DCD1), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(icon, Color(0xFF1B1620), size = 15.dp)
+        Spacer(Modifier.width(5.dp))
+        Text(label, style = Type.Tiny.copy(color = Color(0xFF1B1620), fontWeight = FontWeight.Bold))
+    }
+}
+
+@Composable
+private fun LightColorRow(
+    swatches: List<String>,
+    selectedHex: String,
+    showRemove: Boolean,
+    onRemove: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showRemove) {
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .border(2.dp, if (selectedHex.isBlank()) Color(0xFFD61334) else Color(0xFFD9D0C7), CircleShape)
+                    .clickable(onClick = onRemove),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("/", color = Color(0xFFD61334), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+        }
         swatches.forEach { hex ->
             val on = selectedHex.equals(hex, ignoreCase = true)
             Box(
@@ -1064,7 +1370,7 @@ private fun ColorSwatchRow(swatches: List<String>, selectedHex: String, onPick: 
                     .size(34.dp)
                     .clip(CircleShape)
                     .background(parseColor(hex))
-                    .border(if (on) 3.dp else 1.dp, if (on) Color.White else Color(0x44FFFFFF), CircleShape)
+                    .border(if (on) 3.dp else 1.dp, if (on) Color(0xFFD61334) else Color(0x33000000), CircleShape)
                     .clickable { onPick(hex) },
             )
         }
@@ -1072,20 +1378,20 @@ private fun ColorSwatchRow(swatches: List<String>, selectedHex: String, onPick: 
 }
 
 @Composable
-private fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, display: String, onChange: (Float) -> Unit) {
+private fun LightSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, display: String, onChange: (Float) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = Type.Small.copy(color = Color.White), modifier = Modifier.weight(1f))
-            Text(display, style = Type.Small.copy(color = Palette.Accent, fontWeight = FontWeight.SemiBold))
+            Text(label, style = Type.Small.copy(color = Color(0xFF1B1620)), modifier = Modifier.weight(1f))
+            Text(display, style = Type.Small.copy(color = Color(0xFFD61334), fontWeight = FontWeight.Bold))
         }
         Slider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onChange,
             valueRange = range,
             colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color(0xFFC8102E),
-                inactiveTrackColor = Color(0xFF3A3A4A),
+                thumbColor = Color(0xFFD61334),
+                activeTrackColor = Color(0xFFD61334),
+                inactiveTrackColor = Color(0xFFE5DCD1),
             ),
         )
     }
