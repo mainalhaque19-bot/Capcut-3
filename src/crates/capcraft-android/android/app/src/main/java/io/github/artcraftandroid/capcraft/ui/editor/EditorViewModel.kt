@@ -99,8 +99,10 @@ sealed interface Panel {
     data object BatchEdit : Panel
     data object Beats : Panel
     data object Stabilize : Panel
-    /** Typography Theme Store & full caption editor (0 Themes, 1 Font & Style, 2 Edit All). */
+    /** Typography Theme Store & full caption editor (0 Themes, 1 Font & BG, 2 Edit Words, 3 Text→Video). */
     data class Typography(val startTab: Int = 0) : Panel
+    /** Audio to Typography Video creator. */
+    data object AudioToVideo : Panel
 
     /** What a package picker applies to. */
     enum class Target { Clip, Layer }
@@ -459,6 +461,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         when (then) {
             "captions" -> panel = Panel.Captions
             "typography" -> panel = Panel.Typography(3)
+            "audiotovideo" -> panel = Panel.AudioToVideo
             "removebg" -> mainClipAtPlayhead()?.let { selected = it.id; panel = Panel.RemoveBg }
             "speed" -> mainClipAtPlayhead()?.let { selected = it.id; panel = Panel.Speed(curve = false) }
             "stabilize" -> mainClipAtPlayhead()?.let { selected = it.id; panel = Panel.Stabilize }

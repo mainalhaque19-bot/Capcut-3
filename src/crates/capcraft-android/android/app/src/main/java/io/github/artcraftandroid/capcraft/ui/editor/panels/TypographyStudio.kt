@@ -239,17 +239,20 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // 9:16 | 16:9 toggle pill (from screenshot 10!)
+                val cw = vm.timeline?.width?.toInt() ?: 1080
+                val ch = vm.timeline?.height?.toInt() ?: 1920
+                val ratioIdx = when { cw == ch -> 1; cw > ch -> 2; else -> 0 }
+                // 9:16 | 1:1 | 16:9 toggle pill (matching screenshot 2!)
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(24.dp))
                         .background(Color.White)
                         .border(1.dp, Color(0xFFE6DDD2), RoundedCornerShape(24.dp))
-                        .padding(3.dp),
+                        .padding(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    listOf(true to "9:16", false to "16:9").forEach { (vert, label) ->
-                        val on = isVertical == vert
+                    listOf(Triple(0, "9:16", 1080 to 1920), Triple(1, "1:1", 1080 to 1080), Triple(2, "16:9", 1920 to 1080)).forEach { (idx, label, dims) ->
+                        val on = ratioIdx == idx
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(20.dp))
@@ -257,13 +260,13 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                                 .border(if (on) 1.dp else 0.dp, if (on) Color(0xFFD61334) else Color.Transparent, RoundedCornerShape(20.dp))
                                 .clickable(enabled = !applying) {
                                     scope.launch {
-                                        setCanvasRatio(vm, vert)
-                                        vm.message = if (vert) "Canvas set to 9:16" else "Canvas set to 16:9"
+                                        setCanvasPreset(vm, dims.first, dims.second)
+                                        vm.message = "Canvas set to $label"
                                     }
                                 }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                                .padding(horizontal = 7.dp, vertical = 5.dp),
                         ) {
-                            Text(label, style = Type.Tiny.copy(color = if (on) Color(0xFFD61334) else Color(0xFF4A4040), fontWeight = FontWeight.Bold))
+                            Text(label, style = Type.Tiny.copy(color = if (on) Color(0xFFD61334) else Color(0xFF4A4040), fontWeight = FontWeight.Bold, fontSize = 10.sp))
                         }
                     }
                 }
@@ -273,11 +276,14 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(if (tab == 0) 176.dp else if (tab == 1) 186.dp else 166.dp)
+                    .height(if (tab == 0) 166.dp else if (tab == 1) 174.dp else 156.dp)
                     .background(Color(0xFF191519))
                     .padding(vertical = 8.dp, horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                val cw = vm.timeline?.width?.toFloat() ?: 1080f
+                val ch = vm.timeline?.height?.toFloat() ?: 1920f
+                val stageAspect = (cw / ch.coerceAtLeast(1f)).coerceIn(9f / 16f, 16f / 9f)
                 TypographyPreviewCard(
                     config = config,
                     line1 = previewSample.first,
@@ -288,7 +294,7 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                     animated = true,
                     backdropBitmap = mainFrame,
                     modifier = Modifier
-                        .aspectRatio(if (isVertical) 9f / 16f else 16f / 9f)
+                        .aspectRatio(stageAspect)
                         .clip(RoundedCornerShape(10.dp))
                         .border(1.5.dp, Color(0x55FFFFFF), RoundedCornerShape(10.dp))
                         .clickable { replayKey++ },
@@ -314,6 +320,40 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                             }
                         }
                     }
+                }
+            }
+
+            // All Edit Features Quick Dock Strip (1-tap access to ALL Cutting Master tools!)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+                    .border(0.5.dp, Color(0xFFEDE4DA))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                QuickToolPill(LucideIcons.AudioLines, "Audio→Vid", accent = true) { vm.panel = Panel.AudioToVideo }
+                QuickToolPill(LucideIcons.Music2, "Music") { vm.panel = Panel.Sounds }
+                QuickToolPill(LucideIcons.Mic, "Record") { vm.panel = Panel.Voiceover }
+                QuickToolPill(LucideIcons.Star, "Effects") { vm.panel = Panel.Packages("effect", Panel.Target.Layer) }
+                QuickToolPill(LucideIcons.Blend, "Filters") { vm.panel = Panel.Packages("filter", Panel.Target.Layer) }
+                QuickToolPill(LucideIcons.Settings2, "Adjust") { vm.panel = Panel.Adjust }
+                QuickToolPill(LucideIcons.Sticker, "Stickers") { vm.panel = Panel.Stickers }
+                QuickToolPill(LucideIcons.Paintbrush, "Draw") { vm.panel = Panel.Draw }
+                QuickToolPill(LucideIcons.Sparkles, "SFX") { vm.panel = Panel.SoundFx }
+                QuickToolPill(LucideIcons.Captions, "Auto Cap") { vm.panel = Panel.Captions }
+                QuickToolPill(LucideIcons.Music, "Lyrics") { vm.panel = Panel.Lyrics }
+                QuickToolPill(LucideIcons.Type, "Full Text") {
+                    activeClipId?.let { vm.selected = it }
+                    vm.panel = Panel.Text(activeClipId)
+                }
+                QuickToolPill(LucideIcons.SquarePlay, "Motion") {
+                    activeClipId?.let { vm.selected = it; vm.panel = Panel.Animation } ?: run { vm.message = "Create captions first" }
+                }
+                QuickToolPill(LucideIcons.LayoutTemplate, "Batch") {
+                    activeClipId?.let { vm.selected = it; vm.panel = Panel.BatchEdit } ?: run { vm.message = "Create captions first" }
                 }
             }
 
@@ -401,6 +441,10 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                             config = config.copy(plateColor = "", highlight = if (config.highlight == "box") "" else config.highlight)
                             replayKey++
                         },
+                        bgPhotoCallback = { uri ->
+                            vm.setBackgroundImage(uri, null)
+                            vm.message = "Gallery photo set as background"
+                        },
                     )
                     2 -> PerWordEditTab(
                         vm = vm,
@@ -419,7 +463,7 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                         isVertical = isVertical,
                         hasExistingCaptions = captionIds.isNotEmpty(),
                         applying = applying,
-                        onCreate = { script, secondsPerLine, vertical, replaceExisting ->
+                        onCreate = { script, secondsPerLine, width, height, replaceExisting ->
                             if (applying) return@TextToVideoTab
                             applying = true
                             scope.launch {
@@ -429,9 +473,11 @@ fun TypographyStudioSheet(vm: EditorViewModel, startTab: Int = 0) {
                                     script = script,
                                     secondsPerLine = secondsPerLine,
                                     config = config,
-                                    vertical = vertical,
+                                    vertical = height >= width,
                                     replaceExisting = replaceExisting,
-                                )
+                                ).onSuccess {
+                                    if (width == height) setCanvasPreset(vm, 1080, 1080)
+                                }
                                 applying = false
                                 res.onSuccess { msg ->
                                     vm.message = msg
@@ -528,6 +574,37 @@ private fun SmallStageButton(icon: androidx.compose.ui.graphics.vector.ImageVect
         }
         Spacer(Modifier.height(2.dp))
         Text(label, style = Type.Tiny.copy(color = Color(0xFFD7CFD4), fontSize = 9.sp))
+    }
+}
+
+@Composable
+private fun QuickToolPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    accent: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (accent) Color(0xFFD61334) else Color(0xFFF6F0E8))
+            .border(1.dp, if (accent) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Glyph(icon, if (accent) Color.White else Color(0xFF1B1620), size = 14.dp)
+        Text(
+            label,
+            style = Type.Tiny.copy(
+                color = if (accent) Color.White else Color(0xFF1B1620),
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+            ),
+            maxLines = 1,
+        )
     }
 }
 
@@ -676,6 +753,7 @@ private fun FontAndBackgroundTab(
     onImportFont: () -> Unit,
     onRemoveVideoBg: () -> Unit,
     onRemoveTextPlate: () -> Unit,
+    bgPhotoCallback: (android.net.Uri) -> Unit,
 ) {
     Column(
         Modifier
@@ -684,7 +762,15 @@ private fun FontAndBackgroundTab(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Video Background Remove & Color Change section
+        // Video Background Remove, Gallery Photo & Color Change section
+        val bgGalleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                onRemoveVideoBg()
+                onConfig(config.copy(applyThemeBg = false, fullBackdrop = false))
+                // Set user's chosen photo as the canvas background in Cutting Master!
+                bgPhotoCallback(uri)
+            }
+        }
         SectionTitle("Video Background")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
@@ -698,8 +784,8 @@ private fun FontAndBackgroundTab(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (!config.applyThemeBg) "✓ BG Removed" else "Remove Video BG",
-                    style = Type.Small.copy(color = if (!config.applyThemeBg) Color.White else Color(0xFFD61334), fontWeight = FontWeight.Bold),
+                    if (!config.applyThemeBg) "✓ Main Video" else "Remove BG",
+                    style = Type.Tiny.copy(color = if (!config.applyThemeBg) Color.White else Color(0xFFD61334), fontWeight = FontWeight.Bold),
                 )
             }
             Box(
@@ -713,9 +799,21 @@ private fun FontAndBackgroundTab(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "Theme BG On",
-                    style = Type.Small.copy(color = if (config.applyThemeBg) Color.White else Color(0xFFD61334), fontWeight = FontWeight.Bold),
+                    "Theme BG",
+                    style = Type.Tiny.copy(color = if (config.applyThemeBg) Color.White else Color(0xFFD61334), fontWeight = FontWeight.Bold),
                 )
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .border(1.dp, Color(0xFF1B1620), RoundedCornerShape(12.dp))
+                    .clickable { bgGalleryPicker.launch(arrayOf("image/*")) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("+ Photo BG", style = Type.Tiny.copy(color = Color(0xFF1B1620), fontWeight = FontWeight.Bold))
             }
         }
         Text("Background Color 1 (Center)", style = Type.Tiny.copy(color = Color(0xFF6B5E5E)))
@@ -1130,13 +1228,15 @@ private fun TextToVideoTab(
     isVertical: Boolean,
     hasExistingCaptions: Boolean,
     applying: Boolean,
-    onCreate: (script: String, secondsPerLine: Float, vertical: Boolean, replaceExisting: Boolean) -> Unit,
+    onCreate: (script: String, secondsPerLine: Float, width: Int, height: Int, replaceExisting: Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     var script by remember { mutableStateOf("") }
     var secondsPerLine by remember { mutableFloatStateOf(3.0f) }
-    var vertical by remember(isVertical) { mutableStateOf(isVertical) }
+    var sizeMode by remember(isVertical) { mutableIntStateOf(if (isVertical) 0 else 2) } // 0=9:16, 1=1:1, 2=16:9
     var replaceExisting by remember { mutableStateOf(true) }
     val linesCount = remember(script) { script.lines().count { it.isNotBlank() } }
+    val wordCount = remember(script) { Regex("\\S+").findAll(script).count() }
 
     val hindiExample = "अंदर की आग जगाओ\nमेहनत कभी हारती नहीं\nसपने बड़े रखो\nजीत तुम्हारी होगी"
     val englishExample = "Keep moving forward\nDream big every day\nHard work pays off\nYour time is now"
@@ -1149,52 +1249,112 @@ private fun TextToVideoTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("Text to Typography Video")
+            SectionTitle("Your script")
             Spacer(Modifier.weight(1f))
             Text(
-                "$linesCount line${if (linesCount == 1) "" else "s"} · %.1fs".format(linesCount * secondsPerLine),
+                "$wordCount words · $linesCount lines · ~%.0fs".format(linesCount * secondsPerLine),
                 style = Type.Tiny.copy(color = Color(0xFFD61334), fontWeight = FontWeight.Bold),
             )
         }
 
-        // Script input box
-        Box(
+        // Script input box with Paste, Clear & char count (matching screenshot 2!)
+        Column(
             Modifier
                 .fillMaxWidth()
-                .height(140.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color.White)
-                .border(1.dp, Color(0xFFE5DCD1), RoundedCornerShape(14.dp))
+                .border(1.5.dp, Color(0xFF1B1620), RoundedCornerShape(14.dp))
                 .padding(12.dp),
         ) {
-            if (script.isEmpty()) {
-                Text(
-                    "Type or paste your lines here.\nHar line ek animated typography slide ban jayegi!",
-                    style = Type.Small.copy(color = Color(0xFF9C8E8E), lineHeight = 20.sp),
+            Box(Modifier.fillMaxWidth().height(112.dp)) {
+                if (script.isEmpty()) {
+                    Text(
+                        "Type or paste your script here.\nHar line ek animated typography slide ban jayegi!",
+                        style = Type.Small.copy(color = Color(0xFF9C8E8E), lineHeight = 20.sp),
+                    )
+                }
+                BasicTextField(
+                    value = script,
+                    onValueChange = { script = it.take(4000) },
+                    textStyle = Type.Body.copy(color = Color(0xFF1B1620), fontSize = 14.sp, lineHeight = 20.sp),
+                    cursorBrush = SolidColor(Color(0xFFD61334)),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-            BasicTextField(
-                value = script,
-                onValueChange = { script = it.take(4000) },
-                textStyle = Type.Body.copy(color = Color(0xFF1B1620), fontSize = 14.sp, lineHeight = 20.sp),
-                cursorBrush = SolidColor(Color(0xFFD61334)),
-                modifier = Modifier.fillMaxSize(),
-            )
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFFF6EFE6))
+                        .clickable {
+                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                            val pasted = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            if (pasted.isNotBlank()) {
+                                script = (if (script.isBlank()) pasted else "$script\n$pasted").take(4000)
+                                vm.message = "Pasted from clipboard"
+                            } else {
+                                vm.message = "Clipboard is empty"
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Glyph(LucideIcons.FileText, Color(0xFFD61334), size = 13.dp)
+                    Text("Paste", style = Type.Tiny.copy(color = Color(0xFF1B1620), fontWeight = FontWeight.Bold))
+                }
+                if (script.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFFF6EFE6))
+                            .clickable { script = "" }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text("× Clear", style = Type.Tiny.copy(color = Color(0xFF1B1620), fontWeight = FontWeight.Bold))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Text("${script.length} / 4000", style = Type.Tiny.copy(color = Color(0xFF8C7E7E)))
+            }
         }
 
-        // Quick example chips
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Quick example chips + switch to Audio→Video
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LightTogglePill("Hindi Example", false) { script = hindiExample }
             LightTogglePill("English Example", false) { script = englishExample }
-            if (script.isNotEmpty()) {
-                LightTogglePill("Clear", false) { script = "" }
+            LightTogglePill("🎤 Audio→Video", false) { vm.panel = Panel.AudioToVideo }
+        }
+
+        // Video size: Reels 9:16 | Square 1:1 | YouTube 16:9 (matching screenshot 2!)
+        SectionTitle("Video size")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Reels\n9:16", "Square\n1:1", "YouTube\n16:9").forEachIndexed { idx, label ->
+                val on = sizeMode == idx
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (on) Color(0xFFFDE8EB) else Color.White)
+                        .border(if (on) 1.5.dp else 1.dp, if (on) Color(0xFFD61334) else Color(0xFFE5DCD1), RoundedCornerShape(12.dp))
+                        .clickable { sizeMode = idx }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = Type.Small.copy(color = if (on) Color(0xFFD61334) else Color(0xFF1B1620), fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
 
         // Quick Theme Strip
         SectionTitle("Pick Style Theme")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TYPOGRAPHY_THEMES.take(18).forEach { theme ->
+            TYPOGRAPHY_THEMES.take(20).forEach { theme ->
                 val on = config.themeName == theme.name
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     TypographyPreviewCard(
@@ -1231,13 +1391,9 @@ private fun TextToVideoTab(
             }
         }
 
-        // Duration, Ratio, Background & Replace options
+        // Duration, Background & Replace options
         LightSlider("Duration per Line", secondsPerLine, 1.5f..6.0f, "%.1fs".format(secondsPerLine)) {
             secondsPerLine = it
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LightToggleChip("9:16 Reels", vertical, Modifier.weight(1f)) { vertical = true }
-            LightToggleChip("16:9 YouTube", !vertical, Modifier.weight(1f)) { vertical = false }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LightToggleChip("Theme BG", config.applyThemeBg, Modifier.weight(1f)) {
@@ -1255,6 +1411,11 @@ private fun TextToVideoTab(
         }
 
         // Generate button
+        val dims = when (sizeMode) {
+            1 -> 1080 to 1080
+            2 -> 1920 to 1080
+            else -> 1080 to 1920
+        }
         Box(
             Modifier
                 .fillMaxWidth()
@@ -1262,7 +1423,7 @@ private fun TextToVideoTab(
                 .clip(RoundedCornerShape(24.dp))
                 .background(if (linesCount > 0 && !applying) Color(0xFFD61334) else Color(0xFFE5DCD1))
                 .clickable(enabled = linesCount > 0 && !applying) {
-                    onCreate(script, secondsPerLine, vertical, replaceExisting)
+                    onCreate(script, secondsPerLine, dims.first, dims.second, replaceExisting)
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -1270,7 +1431,7 @@ private fun TextToVideoTab(
                 CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
             } else {
                 Text(
-                    if (linesCount > 0) "Create $linesCount-Line Typography Video" else "Type lines above to create video",
+                    if (linesCount > 0) "Next: Make $linesCount-Line Video →" else "Type lines above to create video",
                     style = Type.BodyStrong.copy(color = if (linesCount > 0) Color.White else Color(0xFF8C7E7E), fontSize = 14.sp),
                 )
             }
@@ -1428,7 +1589,26 @@ fun TypographyPreviewCard(
                     translationY = sin(p * Math.PI * 2.5).toFloat() * (1f - p) * hPx * 0.08f
                 }
                 "blur" -> { alpha = p; val s = 1.15f - 0.15f * p; scaleX = s; scaleY = s }
-                "write" -> { alpha = p }
+                "write", "typing", "handwrite" -> { alpha = p }
+                "heartbeat" -> {
+                    alpha = (p * 3f).coerceIn(0f, 1f)
+                    val s = when {
+                        p < 0.25f -> 0.92f + (p / 0.25f) * 0.22f
+                        p < 0.45f -> 1.14f - ((p - 0.25f) / 0.2f) * 0.16f
+                        p < 0.65f -> 0.98f + ((p - 0.45f) / 0.2f) * 0.14f
+                        else -> 1.12f - ((p - 0.65f) / 0.35f) * 0.12f
+                    }
+                    scaleX = s; scaleY = s
+                }
+                "neon" -> {
+                    alpha = when {
+                        p < 0.18f -> p / 0.18f
+                        p < 0.28f -> 0.25f
+                        p < 0.42f -> 1f
+                        p < 0.52f -> 0.5f
+                        else -> 1f
+                    }
+                }
             }
         }
 

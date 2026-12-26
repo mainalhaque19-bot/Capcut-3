@@ -191,6 +191,7 @@ private val SHORTCUTS = listOf(
     Shortcut("enhance", "Auto enhance", LucideIcons.WandSparkles, videoOnly = false),
     Shortcut("cover", "Cover maker", LucideIcons.ImagePlay),
     Shortcut("captions", "Auto captions", LucideIcons.Captions),
+    Shortcut("audiotovideo", "Audio to Video", LucideIcons.AudioLines, videoOnly = false),
     Shortcut("typography", "Text to Video", LucideIcons.Sparkles, videoOnly = false),
     Shortcut("removebg", "Remove background", LucideIcons.UserRoundX, videoOnly = false),
     Shortcut("speed", "Adjust speed", LucideIcons.Gauge),
@@ -283,7 +284,7 @@ fun HomeScreen(
     var tool by remember { mutableStateOf<String?>(null) }
 
     fun startProject(uris: List<Uri>, then: String?) {
-        if (uris.isEmpty() && then != "typography") return
+        if (uris.isEmpty() && then != "typography" && then != "audiotovideo") return
         scope.launch {
             runCatching {
                 withContext(Threads.commands) {
@@ -377,6 +378,7 @@ fun HomeScreen(
                                 "audiotools" -> audioTools = true
                                 "phototools" -> photoTools = true
                                 "typography" -> startProject(emptyList(), "typography")
+                                "audiotovideo" -> startProject(emptyList(), "audiotovideo")
                                 else -> shortcut(it.id, it.videoOnly)
                             }
                         },
@@ -574,6 +576,86 @@ private fun EditTab(
                     }
                 }
                 Spacer(Modifier.height(16.dp))
+                // Typography Studio hero cards (matching screenshot 1: Audio to Video + Text to Video)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFFD61334))
+                        .clickable { onShortcut(Shortcut("audiotovideo", "Audio to Video", LucideIcons.AudioLines, videoOnly = false)) }
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFFFACC15))
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                            ) {
+                                Text("आज से शुरू", style = ink(12f, FontWeight.Bold, Color(0xFF1B1620)))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text("Audio to Video", style = ink(22f, FontWeight.Bold, Color.White))
+                            Text("Speak, your words dance · 51 themes", style = ink(12f, color = Color(0xFFFFE5E8)))
+                        }
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Color.White),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Glyph(LucideIcons.ChevronRight, Color(0xFFD61334), size = 22.dp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF1F1F27))
+                            .clickable { onShortcut(Shortcut("typography", "Text to Video", LucideIcons.Sparkles, videoOnly = false)) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFFD61334)),
+                            contentAlignment = Alignment.Center,
+                        ) { Glyph(LucideIcons.Type, Color.White, size = 18.dp) }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Text to Video", style = ink(13f, FontWeight.Bold, Color.White))
+                            Text("Write a script", style = ink(11f, color = Color(0xFFBBBBCC)))
+                        }
+                    }
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF1F1F27))
+                            .clickable(onClick = onNewVideo)
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF2E2E3A)),
+                            contentAlignment = Alignment.Center,
+                        ) { Glyph(LucideIcons.Scissors, Color.White, size = 18.dp) }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Edit Video", style = ink(13f, FontWeight.Bold, Color.White))
+                            Text("Your own clip", style = ink(11f, color = Color(0xFFBBBBCC)))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
             }
         }
         if (projects.isNotEmpty()) {

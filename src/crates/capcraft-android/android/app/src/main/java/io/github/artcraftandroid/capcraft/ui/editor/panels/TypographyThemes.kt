@@ -49,7 +49,8 @@ val TYPOGRAPHY_FONTS = listOf(
 )
 
 val TYPOGRAPHY_ANIMATIONS = listOf(
-    "fade", "up", "pop", "slide", "zoom", "flip", "drop", "spin", "blur", "write",
+    "typing", "heartbeat", "pop", "handwrite", "neon",
+    "fade", "up", "slide", "zoom", "flip", "drop", "spin", "blur", "write",
     "bounce", "wave", "swing", "sweep",
 )
 val TYPOGRAPHY_HIGHLIGHTS = listOf(
@@ -455,8 +456,24 @@ private fun typographyAnimKeys(anim: String, baseScale: Double = 1.0, baseX: Dou
             Triple("scale", 0.0, baseScale * 1.24), Triple("scale", 0.45, baseScale),
             Triple("opacity", 0.0, 0.0), Triple("opacity", 0.40, baseOp),
         )
-        "write" -> listOf(
+        "write", "typing", "handwrite" -> listOf(
             Triple("opacity", 0.0, 0.0), Triple("opacity", 0.22, baseOp),
+        )
+        "heartbeat" -> listOf(
+            Triple("scale", 0.0, baseScale * 0.9),
+            Triple("scale", 0.18, baseScale * 1.18),
+            Triple("scale", 0.34, baseScale * 0.96),
+            Triple("scale", 0.50, baseScale * 1.14),
+            Triple("scale", 0.72, baseScale),
+            Triple("opacity", 0.0, 0.0), Triple("opacity", 0.16, baseOp),
+        )
+        "neon" -> listOf(
+            Triple("opacity", 0.0, 0.0),
+            Triple("opacity", 0.12, baseOp),
+            Triple("opacity", 0.20, baseOp * 0.25),
+            Triple("opacity", 0.32, baseOp),
+            Triple("opacity", 0.40, baseOp * 0.5),
+            Triple("opacity", 0.52, baseOp),
         )
         else -> listOf(Triple("opacity", 0.0, 0.0), Triple("opacity", 0.35, baseOp))
     }
@@ -624,12 +641,16 @@ fun replaceWordInCaption(vm: EditorViewModel, clipId: String, wordIndex: Int, re
     vm.patch(clipId, JSONObject().put("text", nextText), gesture = "word-edit")
 }
 
-/** Sets project canvas to 9:16 (1080×1920) or 16:9 (1920×1080). */
-suspend fun setCanvasRatio(vm: EditorViewModel, vertical: Boolean): Unit = withContext(Threads.commands) {
+/** Sets project canvas to 9:16 (1080×1920), 1:1 (1080×1080), or 16:9 (1920×1080). */
+suspend fun setCanvasPreset(vm: EditorViewModel, width: Int, height: Int): Unit = withContext(Threads.commands) {
     val s = vm.session ?: return@withContext
-    val next = if (vertical) s.setCanvas(1080u, 1920u) else s.setCanvas(1920u, 1080u)
+    val next = s.setCanvas(width.toUInt(), height.toUInt())
     withContext(Dispatchers.Main) { vm.applyView(next) }
 }
+
+/** Sets project canvas to 9:16 (1080×1920) or 16:9 (1920×1080). */
+suspend fun setCanvasRatio(vm: EditorViewModel, vertical: Boolean): Unit =
+    setCanvasPreset(vm, if (vertical) 1080 else 1920, if (vertical) 1920 else 1080)
 
 /** Switches the project canvas to 9:16 (1080×1920) vertical video if currently landscape. */
 suspend fun ensureVerticalCanvas(vm: EditorViewModel): Unit = withContext(Threads.commands) {
@@ -841,7 +862,7 @@ suspend fun applyTypographyTheme(
                 val pid = link.optString("id")
                 if (pid in TYPO_STYLE_ORDER) styleMap[pid] = link else restEffects.put(link)
             }
-            if (config.wordReveal || config.animation == "write") {
+            if (config.wordReveal || config.animation in setOf("write", "typing", "handwrite")) {
                 styleMap[PKG_WORDS] = JSONObject().put("id", PKG_WORDS).put(
                     "params",
                     JSONObject().put("span", 0.55).put("karaoke", 0),

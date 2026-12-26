@@ -137,6 +137,7 @@ fun PanelHost(vm: EditorViewModel) {
                 Panel.Beats -> BeatsPanel(vm)
                 Panel.Stabilize -> StabilizePanel(vm)
                 is Panel.Typography -> TypographyStudioSheet(vm, p.startTab)
+                Panel.AudioToVideo -> AudioToVideoSheet(vm)
             }
         }
     }

@@ -265,6 +265,10 @@ private fun rootTools(vm: EditorViewModel): List<Tool> = listOfNotNull(
         vm.dock = vm.dock + DockLevel.Group("captions")
         vm.panel = Panel.Captions
     },
+    Tool("typography", "Typography", LucideIcons.Sparkles) {
+        vm.dock = vm.dock + DockLevel.Group("captions")
+        vm.panel = Panel.Typography(0)
+    },
     // both open their sheet over a group of the two, as the reference does
     Tool("filters", "Filters", LucideIcons.Blend) {
         vm.dock = vm.dock + DockLevel.Group("filters")
@@ -282,6 +286,7 @@ private fun rootTools(vm: EditorViewModel): List<Tool> = listOfNotNull(
 
 private fun groupTools(vm: EditorViewModel, id: String, pickers: Pickers): List<Tool> = when (id) {
     "audio" -> listOf(
+        Tool("audiotovideo", "Audio→Video", LucideIcons.Sparkles) { vm.panel = Panel.AudioToVideo },
         Tool("extracted", "Extract", LucideIcons.AudioLines) { pickers.video { vm.addFile(it, asAudio = true) } },
         Tool("sounds", "Sounds", LucideIcons.Music2) { vm.panel = Panel.Sounds },
         Tool("soundfx", "Sound FX", LucideIcons.Sparkles) { vm.panel = Panel.SoundFx },
@@ -291,6 +296,8 @@ private fun groupTools(vm: EditorViewModel, id: String, pickers: Pickers): List<
     )
     "text" -> listOf(
         Tool("addtext", "Add text", LucideIcons.Type) { vm.panel = Panel.Text(null) },
+        Tool("texttovideo", "Text→Video", LucideIcons.Sparkles) { vm.panel = Panel.Typography(3) },
+        Tool("audiotovideo", "Audio→Video", LucideIcons.AudioLines) { vm.panel = Panel.AudioToVideo },
         Tool("autocaptions", "Auto Captions", LucideIcons.Captions) { vm.panel = Panel.Captions },
         Tool("stickers", "Stickers", LucideIcons.Sticker) { vm.panel = Panel.Stickers },
         Tool("draw", "Draw", LucideIcons.Paintbrush) { vm.panel = Panel.Draw },
@@ -319,8 +326,9 @@ private fun groupTools(vm: EditorViewModel, id: String, pickers: Pickers): List<
     "captions" -> listOf(
         Tool("entercaptions", "Enter captions", LucideIcons.TextCursorInput) { vm.panel = Panel.EnterCaptions },
         Tool("autocaptions", "Auto Captions", LucideIcons.Captions) { vm.panel = Panel.Captions },
-        Tool("texttovideo", "Text to Video", LucideIcons.Type) { vm.panel = Panel.Typography(3) },
-        Tool("typographythemes", "Typography", LucideIcons.Sparkles) { vm.panel = Panel.Typography(0) },
+        Tool("audiotovideo", "Audio→Video", LucideIcons.AudioLines) { vm.panel = Panel.AudioToVideo },
+        Tool("texttovideo", "Text→Video", LucideIcons.Type) { vm.panel = Panel.Typography(3) },
+        Tool("typographythemes", "Themes (51)", LucideIcons.Sparkles) { vm.panel = Panel.Typography(0) },
         Tool("captiontemplates", "Caption templates", LucideIcons.LayoutTemplate) { vm.panel = Panel.CaptionTemplates },
         Tool("autolyrics", "Auto lyrics", LucideIcons.Music) { vm.panel = Panel.Lyrics },
         Tool("importcaptions", "Import captions", LucideIcons.FolderOpen) { pickers.captions { vm.importCaptions(it) } },
